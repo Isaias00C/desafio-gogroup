@@ -2,7 +2,7 @@
 
 Solução para o **Problema 2 (Operações)**: receber a fila de pedidos com exceção e ajudar o time a priorizar, investigar e resolver.
 
-**Situação:** dados analisados e base do projeto criada (React + Vite no front, FastAPI no back). A solução em si ainda não foi construída.
+**Situação:** primeira versão da página e da API funcionando na máquina local, com decisões tomadas por regras. Falta construir o agente de IA e publicar.
 
 ## O problema
 
@@ -43,7 +43,11 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:5173. A tela deve mostrar "Backend: conectado".
+Abra http://localhost:5173. A parte superior deve mostrar o resumo dos pedidos.
+
+O backend lê os arquivos do desafio na pasta `dados/`, na raiz do projeto. Para usar outra pasta, defina a variável de ambiente `DADOS_DIR`. Sem os arquivos, a tela avisa que os dados não foram encontrados.
+
+No site publicado, os mesmos três CSVs ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. As investigações da IA e a contagem do limite diário também ficam lá, em `investigacoes.json`.
 
 Testes do backend: `uv run pytest`, dentro de `backend/`.
 
@@ -54,6 +58,7 @@ Testes do backend: `uv run pytest`, dentro de `backend/`.
 | [frontend/](frontend/) | Tela em React + Vite (TypeScript) |
 | [backend/](backend/) | API em FastAPI |
 | [vercel.json](vercel.json) | Publica o front e o back no mesmo projeto do Vercel |
+| [docs/api.md](docs/api.md) | O que cada rota da API devolve |
 | [docs/o-que-fazer.md](docs/o-que-fazer.md) | O que falta fazer, decisões em aberto e o que já descobrimos nos dados |
 
 A pasta `dados/` e o arquivo `docs/enunciado.md` existem só na máquina local, porque o desafio não permite compartilhar os dados nem o enunciado.
