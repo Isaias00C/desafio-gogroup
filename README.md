@@ -51,6 +51,18 @@ No site publicado, os mesmos três CSVs ficam num Vercel Blob privado, fora do r
 
 Testes do backend: `uv run pytest`, dentro de `backend/`.
 
+## Verificações automáticas
+
+A cada push na `develop` ou na `main`, o GitHub Actions ([ci.yml](.github/workflows/ci.yml)) roda os testes do backend, o lint e o build do frontend, e procura chaves e dados do desafio nos arquivos.
+
+Para fazer essa última verificação também antes de cada commit, rode uma vez na raiz do projeto:
+
+```
+git config core.hooksPath .githooks
+```
+
+O Vercel publica a `main` no link público e a `develop` num link de teste.
+
 ## Pastas
 
 | Caminho | Conteúdo |
