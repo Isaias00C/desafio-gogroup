@@ -5,7 +5,7 @@ import Cartao from '../componentes/Cartao.tsx'
 import Consultado from '../componentes/Consultado.tsx'
 import CurvaAcumulada from '../componentes/CurvaAcumulada.tsx'
 import { FILAS } from '../componentes/series.ts'
-import { diferenca, dinheiroInteiro, numero } from '../formato.ts'
+import { diferenca, dinheiroInteiro, numero, plural } from '../formato.ts'
 import type { Impacto as Dados, Premissas, Resumo } from '../tipos.ts'
 import { aoMudarUrl } from '../url.ts'
 
@@ -29,6 +29,9 @@ export default function Impacto() {
 
   return (
     <div className="pilha">
+      <Consultado consulta={impacto} altura="16rem" vazio={(d) => d.comparacao.length === 0}>
+        {(dados) => <QuatroFormas comparacao={dados.comparacao} />}
+      </Consultado>
       <Consultado consulta={resumo} altura="14rem">
         {(dados) => <Comparacoes hoje={dados.hoje} />}
       </Consultado>
@@ -44,12 +47,51 @@ export default function Impacto() {
   )
 }
 
+function QuatroFormas({ comparacao }: Pick<Dados, 'comparacao'>) {
+  return (
+    <section className="cartao">
+      <h2>Primeiro dia, em quatro formas de trabalhar</h2>
+      <p className="descricao">
+        Valor recuperável estimado. De uma linha para a outra, muda a ordem da fila. De uma coluna para a
+        outra, entram as mensagens automáticas à transportadora e ao cliente, com envio simulado. O salto
+        é só do primeiro dia, quando sai todo o estoque acumulado.
+      </p>
+      <table className="quatro">
+        <thead>
+          <tr>
+            <th scope="col">Ordem da fila</th>
+            <th scope="col">Sem envio automático</th>
+            <th scope="col">Com envio automático (simulado)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparacao.map((linha) => (
+            <tr key={linha.ordem}>
+              <th scope="row">{linha.rotulo}</th>
+              {[linha.sem_envio, linha.com_envio].map((resultado, i) => {
+                const proposta = linha.ordem === 'nossa' && i === 1
+                return (
+                  <td key={i} className={proposta ? 'quatro-proposta' : undefined}>
+                    <strong>{dinheiroInteiro(resultado.recuperavel)}</strong>
+                    <small>{plural(resultado.tratativas, 'tratativa', 'tratativas')}</small>
+                    {proposta && <small>A nossa proposta</small>}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
 function Comparacoes({ hoje }: { hoje: Resumo['hoje'] }) {
   return (
     <div className="grade-cartoes">
       <Cartao
         titulo="Sem depender de premissa"
-        descricao={`Valor pago nos ${numero(hoje.pedidos)} pedidos de hoje, em cada ordem. É só a soma dos pedidos, sem estimativa.`}
+        descricao={`Sem envio automático: valor pago nos ${numero(hoje.pedidos)} pedidos de hoje, em cada ordem. É só a soma dos pedidos, sem estimativa.`}
       >
         <Barras
           series={[{ ...NOSSA, rotulo: 'valor pago' }]}
@@ -72,7 +114,7 @@ function Comparacoes({ hoje }: { hoje: Resumo['hoje'] }) {
 
       <Cartao
         titulo="E se bastasse ordenar por valor pago?"
-        descricao="Valor recuperável hoje. A regra simples trata primeiro os pedidos mais caros."
+        descricao="Valor recuperável hoje, sem envio automático. A regra simples trata primeiro os pedidos mais caros."
       >
         <Barras
           series={[{ ...NOSSA, rotulo: 'recuperáveis hoje' }]}
@@ -108,9 +150,13 @@ function Graficos({ dados }: { dados: Dados }) {
       <Cartao
         inteiro
         titulo="Valor recuperável acumulado"
-        descricao="Quanto se recupera, dia após dia, tratando pela nossa fila ou por ordem de chegada."
+        descricao="Quanto se recupera, dia após dia. Linha cheia: com envio automático (simulado). Linhas tracejadas: sem ele."
       >
         <CurvaAcumulada pontos={dados.curva} />
+        <p className="conclusao">
+          <strong>Como ler:</strong> o envio automático antecipa a recuperação. No último dia, a nossa fila
+          chega ao mesmo total com ou sem ele.
+        </p>
         <p className="conclusao">
           <strong>Limite desta curva:</strong> ela não considera que os atrasos pioram com a espera. Todos os
           dias usam a situação de hoje.
@@ -119,7 +165,7 @@ function Graficos({ dados }: { dados: Dados }) {
 
       <Cartao
         titulo={`Os ${numero(dados.curva[0].pedidos)} pedidos de hoje, por tipo`}
-        descricao="Que exceções entram no dia em cada ordem de trabalho."
+        descricao="Sem envio automático: que exceções entram no dia em cada ordem de trabalho."
       >
         <Barras
           series={FILAS}
@@ -131,26 +177,55 @@ function Graficos({ dados }: { dados: Dados }) {
       </Cartao>
 
       <Cartao
+        inteiro
         titulo="E se as premissas mudarem?"
-        descricao="Valor recuperável hoje em cada cenário. Negativo quer dizer que as ações custam mais do que evitam."
+        descricao="Valor recuperável estimado hoje em cada cenário. Negativo quer dizer que as ações custam mais do que evitam."
       >
-        <Barras
-          series={FILAS}
-          formatar={dinheiroInteiro}
-          linhas={dados.cenarios.map((c) => ({
-            id: c.nome,
-            rotulo: c.nome,
-            nota: (
-              <>
-                {c.descricao}
-                <strong>{diferenca(c.ganho)} na nossa fila</strong>
-              </>
-            ),
-            valores: [c.nossa_fila, c.ordem_chegada],
-          }))}
-        />
+        <Cenarios cenarios={dados.cenarios} />
       </Cartao>
     </div>
+  )
+}
+
+const COLUNAS = [
+  { campo: 'ordem_chegada', rotulo: 'Ordem de chegada, sem envio' },
+  { campo: 'ordem_chegada_com_envio', rotulo: 'Ordem de chegada, com envio (simulado)' },
+  { campo: 'nossa_fila', rotulo: 'Nossa fila, sem envio' },
+  { campo: 'nossa_fila_com_envio', rotulo: 'Nossa fila, com envio (simulado)' },
+] as const
+
+function Cenarios({ cenarios }: Pick<Dados, 'cenarios'>) {
+  return (
+    <table className="cenarios">
+      <thead>
+        <tr>
+          <th scope="col">Cenário</th>
+          {COLUNAS.map((c) => (
+            <th scope="col" key={c.campo}>
+              {c.rotulo}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {cenarios.map((c) => (
+          <tr key={c.nome}>
+            <th scope="row">
+              {c.nome}
+              <small>{c.descricao}</small>
+              <small>
+                Sem envio, nossa fila contra a chegada: {diferenca(c.ganho)}
+              </small>
+            </th>
+            {COLUNAS.map((coluna) => (
+              <td key={coluna.campo} data-rotulo={coluna.rotulo}>
+                {dinheiroInteiro(c[coluna.campo])}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 

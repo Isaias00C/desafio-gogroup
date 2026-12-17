@@ -3,11 +3,10 @@ import { dinheiroCurto, dinheiroInteiro, numero } from '../formato.ts'
 import type { PontoCurva } from '../tipos.ts'
 import Dica, { type Posicao } from './Dica.tsx'
 import Legenda from './Legenda.tsx'
-import { FILAS } from './series.ts'
+import { CURVA } from './series.ts'
 
 const ALTURA = 300
 const MARGEM = { topo: 12, direita: 14, base: 44, esquerda: 70 }
-const [NOSSA, CHEGADA] = FILAS
 
 /** Marcas redondas do eixo, cobrindo de `min` a `max`. */
 function marcas(min: number, max: number): number[] {
@@ -33,7 +32,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
   }, [])
 
   const ultimo = pontos.length - 1
-  const valores = pontos.flatMap((p) => [p.nossa_fila, p.ordem_chegada])
+  const valores = pontos.flatMap((p) => CURVA.map((s) => p[s.campo]))
   const eixo = marcas(Math.min(0, ...valores), Math.max(0, ...valores))
   const min = eixo[0]
   const max = eixo[eixo.length - 1]
@@ -41,7 +40,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
   const x = (i: number) => MARGEM.esquerda + (i / Math.max(1, ultimo)) * (fim - MARGEM.esquerda)
   const y = (v: number) =>
     MARGEM.topo + (1 - (v - min) / (max - min || 1)) * (ALTURA - MARGEM.topo - MARGEM.base)
-  const tracado = (campo: 'nossa_fila' | 'ordem_chegada') =>
+  const tracado = (campo: (typeof CURVA)[number]['campo']) =>
     pontos.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p[campo])}`).join('')
 
   function apontar(evento: PointerEvent<HTMLDivElement>) {
@@ -53,7 +52,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
 
   function irPara(i: number) {
     const caixa = area.current?.getBoundingClientRect()
-    if (caixa) setAtivo({ i, em: { x: caixa.left + x(i), y: caixa.top + y(pontos[i].nossa_fila) } })
+    if (caixa) setAtivo({ i, em: { x: caixa.left + x(i), y: caixa.top + y(pontos[i].nossa_fila_com_envio) } })
   }
 
   function teclado(evento: KeyboardEvent) {
@@ -74,14 +73,14 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
 
   return (
     <div>
-      <Legenda series={FILAS} forma="linha" />
+      <Legenda series={[...CURVA]} forma="linha" />
       <div
         ref={area}
         className="curva"
         style={{ height: ALTURA }}
         tabIndex={0}
         role="img"
-        aria-label="Valor recuperável acumulado por dia de trabalho, na nossa fila e na ordem de chegada. Os valores estão na tabela abaixo do gráfico."
+        aria-label="Valor recuperável acumulado por dia de trabalho: nossa fila com e sem envio automático, e ordem de chegada sem envio. Os valores estão na tabela abaixo do gráfico."
         onPointerMove={apontar}
         onPointerDown={apontar}
         onPointerLeave={() => setAtivo(null)}
@@ -125,50 +124,62 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
                 y2={ALTURA - MARGEM.base}
               />
             )}
-            <path d={tracado('ordem_chegada')} style={{ stroke: CHEGADA.cor }} />
-            <path d={tracado('nossa_fila')} style={{ stroke: NOSSA.cor }} />
-            {ativo && ponto && (
-              <>
-                <circle cx={x(ativo.i)} cy={y(ponto.ordem_chegada)} r="5" style={{ fill: CHEGADA.cor }} />
-                <circle cx={x(ativo.i)} cy={y(ponto.nossa_fila)} r="5" style={{ fill: NOSSA.cor }} />
-              </>
-            )}
+            {/* A primeira série é desenhada por último, por cima das outras. */}
+            {CURVA.toReversed().map((s) => (
+              <path
+                key={s.campo}
+                className={s.tracejada ? 'tracejada' : undefined}
+                d={tracado(s.campo)}
+                style={{ stroke: s.cor }}
+              />
+            ))}
+            {ativo &&
+              ponto &&
+              CURVA.toReversed().map((s) => (
+                <circle key={s.campo} cx={x(ativo.i)} cy={y(ponto[s.campo])} r="5" style={{ fill: s.cor }} />
+              ))}
           </svg>
         )}
       </div>
       {ativo && ponto && (
         <Dica
           em={ativo.em}
-          titulo={`Dia ${ponto.dia}, ${numero(ponto.pedidos)} pedidos tratados`}
-          linhas={[
-            { rotulo: 'na nossa fila', valor: dinheiroInteiro(ponto.nossa_fila), cor: NOSSA.cor },
-            { rotulo: 'na ordem de chegada', valor: dinheiroInteiro(ponto.ordem_chegada), cor: CHEGADA.cor },
-            { rotulo: 'de diferença', valor: dinheiroInteiro(ponto.nossa_fila - ponto.ordem_chegada) },
-          ]}
+          titulo={`Dia ${ponto.dia}, ${numero(ponto.pedidos)} pedidos tratados sem envio`}
+          linhas={CURVA.map((s) => ({
+            rotulo: s.rotulo.toLowerCase(),
+            valor: dinheiroInteiro(ponto[s.campo]),
+            cor: s.cor,
+          }))}
         />
       )}
       <details className="tabela-grafico">
         <summary>Ver os valores em tabela</summary>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Dia</th>
-              <th scope="col">Pedidos</th>
-              <th scope="col">{NOSSA.rotulo}</th>
-              <th scope="col">{CHEGADA.rotulo}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pontos.map((p) => (
-              <tr key={p.dia}>
-                <th scope="row">{p.dia}</th>
-                <td>{numero(p.pedidos)}</td>
-                <td>{dinheiroInteiro(p.nossa_fila)}</td>
-                <td>{dinheiroInteiro(p.ordem_chegada)}</td>
+        <div className="rolagem" tabIndex={0} role="group" aria-label="Valores da curva">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Dia</th>
+                <th scope="col">Pedidos, sem envio</th>
+                {CURVA.map((s) => (
+                  <th scope="col" key={s.campo}>
+                    {s.rotulo}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {pontos.map((p) => (
+                <tr key={p.dia}>
+                  <th scope="row">{p.dia}</th>
+                  <td>{numero(p.pedidos)}</td>
+                  {CURVA.map((s) => (
+                    <td key={s.campo}>{dinheiroInteiro(p[s.campo])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </div>
   )

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 # Do desafio (parametros.md)
 CAPACIDADE_DIA = 150
+MINUTOS_POR_TRATATIVA = 12
 CMV = 0.24
 CUSTO_CONTATO = 9.00
 CANCELAMENTO_POR_ATRASO = [(2, 0.04), (5, 0.10), (10, 0.22)]  # (até quantos dias, chance)
@@ -13,6 +14,15 @@ RECEITA_ALTO_VALOR = 1500.00
 RECOMPRA_ALTO_VALOR = 0.70
 RECOMPRA_DEMAIS = 0.28
 QUEDA_RECOMPRA = 0.50
+
+# Nossa: as ações que saem sozinhas e o status em que já se espera o destinatário. Nesse
+# status, o pedido vai para uma pessoa.
+STATUS_DE_ESPERA = {
+    "cobrar_transportadora": "aguardando_transportadora",
+    "confirmar_endereco": "aguardando_cliente",
+    "avisar_cliente": "aguardando_cliente",
+    "lembrar_pagamento": "aguardando_cliente",
+}
 
 
 @dataclass(frozen=True)
@@ -108,6 +118,10 @@ def listar(p: Premissas = PADRAO) -> list[dict[str, str]]:
             "Vale igual para a nossa fila e para a ordem de chegada.",
         ),
         _item(
+            "tempo_tratativa", "Tempo de uma tratativa", f"{MINUTOS_POR_TRATATIVA} minutos", "desafio",
+            "Média do time. É o tempo usado na conta dos minutos por tratativa.",
+        ),
+        _item(
             "cmv", "Custo da mercadoria", f"{CMV:.0%} do valor do pedido", "desafio",
             "Entra no custo do reenvio e na margem de uma venda.",
         ),
@@ -193,8 +207,32 @@ def listar(p: Premissas = PADRAO) -> list[dict[str, str]]:
         ),
         _item(
             "custo_tratativa", "Tempo do time", "Não descontado", "nossa",
-            "Toda tratativa ocupa os mesmos 12 minutos. Descontar esse custo reduziria os dois lados "
-            "da comparação por igual.",
+            f"Toda tratativa do time ocupa os mesmos {MINUTOS_POR_TRATATIVA} minutos. Descontar esse custo "
+            "reduziria os dois lados da comparação por igual.",
+        ),
+        _item(
+            "envio_escopo", "O que sai sozinho",
+            "Cobrar a transportadora, confirmar o endereço, avisar o cliente e lembrar do pagamento", "nossa",
+            "Só ações que não precisam de aprovação e têm valor a recuperar. É regra no código, sem IA, e "
+            "o envio é simulado: nenhuma mensagem sai.",
+        ),
+        _item(
+            "envio_para_pessoa", "Envio automático: o que vai para uma pessoa",
+            "Pedido que já está esperando o destinatário", "nossa",
+            "Cobrança de pedido aguardando a transportadora e mensagem de pedido aguardando o cliente: "
+            "repetir não resolve.",
+        ),
+        _item(
+            "envio_tempo", "Tempo do time no envio automático", "Não gasta tempo do time", "nossa",
+            f"O time continua com {CAPACIDADE_DIA} tratativas por dia para o resto. Ler as respostas de "
+            "clientes e transportadoras não está na conta.",
+        ),
+        _item(
+            "envio_eficacia", "Eficácia do envio automático",
+            f"A mesma da tratativa feita pelo time: {p.eficacia_indireta:.0%} em cobrança, aviso e lembrete "
+            f"e {p.eficacia_endereco:.0%} no endereço",
+            "nossa",
+            "A mensagem pede o mesmo que o time pediria.",
         ),
         _item(
             "valor_no_tempo", "Valor recuperável ao longo dos dias", "Não muda com a espera", "nossa",

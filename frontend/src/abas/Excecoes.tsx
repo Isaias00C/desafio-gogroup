@@ -12,15 +12,17 @@ import {
   temFiltro,
   verTodos,
 } from '../componentes/filtros.ts'
+import Paginacao from '../componentes/Paginacao.tsx'
+import { useRotulo } from '../componentes/rotulo.ts'
 import TabelaExcecoes from '../componentes/TabelaExcecoes.tsx'
-import { legivel, numero, plural } from '../formato.ts'
-import type { Filtros, GrupoFiltro, ListaExcecoes, Resumo } from '../tipos.ts'
+import { numero, plural } from '../formato.ts'
+import type { ListaExcecoes, Resumo } from '../tipos.ts'
 import { mudarUrl, useParametros } from '../url.ts'
 
 export default function Excecoes() {
   const parametros = useParametros()
   const inicio = useRef<HTMLDivElement>(null)
-  const filtros = useApi<Filtros>('/api/excecoes/filtros')
+  const { filtros, rotulo } = useRotulo()
   const resumo = useApi<Resumo>('/api/resumo')
 
   const { campo, direcao } = lerOrdem(parametros)
@@ -40,9 +42,6 @@ export default function Excecoes() {
   }
   if (!todos) consulta.set('tratar_hoje', 'true')
   const lista = useApi<ListaExcecoes>(`/api/excecoes?${consulta}`)
-
-  const rotulo = (grupo: GrupoFiltro, codigo: string) =>
-    filtros.dados?.[grupo].find((o) => o.codigo === codigo)?.rotulo ?? legivel(codigo)
 
   function irPara(nova: number) {
     mudarUrl({ pagina: nova === 1 ? null : String(nova) })
@@ -73,12 +72,19 @@ export default function Excecoes() {
                 {numero((dados.pagina - 1) * dados.por_pagina + dados.itens.length)}
               </p>
               <TabelaExcecoes itens={dados.itens} campo={campo} direcao={direcao} rotulo={rotulo} />
-              <Paginacao
-                pagina={pagina}
-                paginas={Math.ceil(dados.total / porPagina)}
-                porPagina={porPagina}
-                irPara={irPara}
-              />
+              <Paginacao pagina={pagina} paginas={Math.ceil(dados.total / porPagina)} irPara={irPara}>
+                <label>
+                  Por página
+                  <select
+                    value={porPagina}
+                    onChange={(e) => mudarUrl({ pagina: null, por_pagina: e.target.value })}
+                  >
+                    {TAMANHOS.map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </Paginacao>
             </>
           )
         }
@@ -120,36 +126,5 @@ function Vazio({ total, todos, filtrado, voltar }: VazioProps) {
         )}
       </div>
     </div>
-  )
-}
-
-type PaginacaoProps = {
-  pagina: number
-  paginas: number
-  porPagina: number
-  irPara: (pagina: number) => void
-}
-
-function Paginacao({ pagina, paginas, porPagina, irPara }: PaginacaoProps) {
-  return (
-    <nav className="paginacao" aria-label="Páginas da lista">
-      <button type="button" className="botao" disabled={pagina <= 1} onClick={() => irPara(pagina - 1)}>
-        Anterior
-      </button>
-      <span>
-        Página {numero(pagina)} de {numero(paginas)}
-      </span>
-      <button type="button" className="botao" disabled={pagina >= paginas} onClick={() => irPara(pagina + 1)}>
-        Próxima
-      </button>
-      <label>
-        Por página
-        <select value={porPagina} onChange={(e) => mudarUrl({ pagina: null, por_pagina: e.target.value })}>
-          {TAMANHOS.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </label>
-    </nav>
   )
 }

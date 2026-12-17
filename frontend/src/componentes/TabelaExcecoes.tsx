@@ -88,6 +88,8 @@ export default function TabelaExcecoes({ itens, campo, direcao, rotulo }: Props)
                   decisao={item.decisao}
                   origem={item.origem}
                   requer_aprovacao={item.requer_aprovacao}
+                  envio_automatico={item.envio_automatico}
+                  para_pessoa_motivo={item.para_pessoa_motivo}
                 />
               </td>
               <td className="direita" data-rotulo="Recuperável">

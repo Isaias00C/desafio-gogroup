@@ -59,7 +59,7 @@ function Conteudo({ dados }: { dados: Dados }) {
             id: d.codigo,
             rotulo: d.rotulo,
             nota: d.requer_aprovacao && 'Precisa de aprovação',
-            link: `?ver=todos&decisao=${encodeURIComponent(d.codigo)}`,
+            link: `?aba=excecoes&ver=todos&decisao=${encodeURIComponent(d.codigo)}`,
             valores: [d.quantidade],
             extra: [{ rotulo: 'do total', valor: percentual(total ? (d.quantidade / total) * 100 : 0) }],
           }))}

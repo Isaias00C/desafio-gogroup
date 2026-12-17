@@ -102,7 +102,9 @@ def test_lista_filtra_e_busca_sem_acento(com_fila):
     assert ids(busca="entreg") == ["ENTREGUE"]
     assert len(ids(busca="sao paulo")) == 12
     assert ids(decisao="avisar_cliente", tipo="atraso_entrega") == ["ENTREGUE"]
-    assert ids(tratar_hoje="false") == [com_fila[-1].pedido.order_id]  # o alarme falso
+    enviados = {e.pedido.order_id for e in com_fila if e.envio_automatico}
+    assert "NE" in enviados
+    assert set(ids(tratar_hoje="false")) == enviados | {com_fila[-1].pedido.order_id}  # e o alarme falso
     assert ids(marca="Outra") == []
 
 

@@ -1,0 +1,2 @@
+# Com CRLF, o Git no Windows não consegue executar o hook.
+/.githooks/* text eol=lf

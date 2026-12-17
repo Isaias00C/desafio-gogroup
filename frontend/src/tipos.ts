@@ -24,6 +24,21 @@ export type Resumo = {
     recuperavel_por_valor_pago: number
     requer_aprovacao: number
   }
+  /** Primeiro dia com o envio automático (simulado). `hoje` e `faixa_hoje` são sem ele. */
+  envio_automatico: {
+    enviados: number
+    para_pessoa: number
+    recuperavel_automatico: number
+    recuperavel_time: number
+    /** Automáticas mais as do time. */
+    recuperavel_hoje: number
+    ganho_sobre_sem_envio: number
+    tratativas_hoje: number
+    requer_aprovacao_time: number
+    dias_de_fila: number
+    /** Tempo de pessoa, em média. */
+    minutos_por_tratativa: number
+  }
 }
 
 export type Excecao = {
@@ -50,6 +65,10 @@ export type Excecao = {
   origem: Origem
   requer_aprovacao: boolean
   motivo: string
+  /** A mensagem saiu sozinha, por regra. O envio é simulado. */
+  envio_automatico: boolean
+  /** Por que a mensagem não saiu sozinha. */
+  para_pessoa_motivo: string | null
 }
 
 export type ListaExcecoes = {
@@ -75,6 +94,48 @@ export type DetalheExcecao = Excecao & {
   alerta: string | null
   opcoes: Opcao[]
   investigacao: Investigacao | null
+  envio: { destinatario: Destinatario; assunto: string; texto: string } | null
+}
+
+export type SituacaoEnvio = 'enviado' | 'pessoa'
+export type Destinatario = 'cliente' | 'transportadora'
+export type FaixaAtraso = 'sem_atraso' | 'de_1_a_2' | 'de_3_a_5' | 'de_6_a_10' | 'mais_de_10'
+type Contagem<C extends string = string> = { codigo: C; rotulo: string; quantidade: number }
+
+export type Envio = {
+  order_id: string
+  posicao: number | null
+  marca: string
+  transportadora: string | null
+  uf: string
+  cidade: string
+  status: string
+  tipo: string
+  tipo_rotulo: string
+  acao: string
+  acao_rotulo: string
+  destinatario: Destinatario
+  dias_atraso: number
+  faixa_atraso: FaixaAtraso
+  valor_recuperavel: number
+  situacao: SituacaoEnvio
+  motivo: string | null
+  assunto: string | null
+  texto: string | null
+}
+
+export type Envios = {
+  /** Total da situação pedida. Os três números seguintes são gerais. */
+  total: number
+  pagina: number
+  por_pagina: number
+  enviados: number
+  para_pessoa: number
+  recuperavel_enviados: number
+  /** Da situação pedida, sem os filtros de faixa e de ação. */
+  por_faixa: Contagem<FaixaAtraso>[]
+  por_acao: Contagem[]
+  itens: Envio[]
 }
 
 export type Opcao = {
@@ -129,9 +190,18 @@ export type Decisoes = {
   origem: Record<Origem, number>
 }
 
-export type PontoCurva = { dia: number; pedidos: number; nossa_fila: number; ordem_chegada: number }
+export type PontoCurva = {
+  dia: number
+  pedidos: number
+  nossa_fila: number
+  ordem_chegada: number
+  nossa_fila_com_envio: number
+}
+
+type Resultado = { tratativas: number; recuperavel: number }
 
 export type Impacto = {
+  comparacao: { ordem: 'chegada' | 'nossa'; rotulo: string; sem_envio: Resultado; com_envio: Resultado }[]
   curva: PontoCurva[]
   hoje_por_tipo: { tipo: string; rotulo: string; nossa_fila: number; ordem_chegada: number }[]
   cenarios: {
@@ -140,6 +210,8 @@ export type Impacto = {
     nossa_fila: number
     ordem_chegada: number
     ganho: number
+    nossa_fila_com_envio: number
+    ordem_chegada_com_envio: number
   }[]
 }
 

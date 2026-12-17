@@ -1,45 +1,24 @@
-import { useEffect, useRef } from 'react'
 import { useApi } from '../api.ts'
 import { data, dinheiro, numero, plural } from '../formato.ts'
 import { useInvestigacao } from '../investigacao.ts'
-import type { DetalheExcecao, GrupoFiltro, Opcao } from '../tipos.ts'
-import { mudarUrl } from '../url.ts'
+import type { DetalheExcecao, Opcao } from '../tipos.ts'
 import AgenteIA from './AgenteIA.tsx'
 import Aprovacao from './Aprovacao.tsx'
 import Barras from './Barras.tsx'
 import Consultado from './Consultado.tsx'
 import Etiquetas from './Etiquetas.tsx'
+import Janela from './Janela.tsx'
 import Link from './Link.tsx'
+import MensagemEnviada from './MensagemEnviada.tsx'
+import type { Rotulo } from './rotulo.ts'
 import { EM_RISCO } from './series.ts'
 
-type Rotulo = (grupo: GrupoFiltro, codigo: string) => string
-
 export default function DetalhePedido({ pedido, rotulo }: { pedido: string; rotulo: Rotulo }) {
-  const janela = useRef<HTMLDialogElement>(null)
   const consulta = useApi<DetalheExcecao>(`/api/excecoes/${encodeURIComponent(pedido)}`)
-
-  useEffect(() => {
-    if (!janela.current?.open) janela.current?.showModal()
-  }, [])
-
   return (
-    <dialog
-      ref={janela}
-      className="detalhe"
-      aria-labelledby="titulo-pedido"
-      onClose={() => mudarUrl({ pedido: null })}
-      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-    >
-      <div className="detalhe-corpo">
-        <div className="detalhe-topo">
-          <h2 id="titulo-pedido">Pedido {pedido}</h2>
-          <button type="button" className="botao" onClick={() => janela.current?.close()}>
-            Fechar
-          </button>
-        </div>
-        <Consultado consulta={consulta}>{(d) => <Conteudo d={d} rotulo={rotulo} />}</Consultado>
-      </div>
-    </dialog>
+    <Janela pedido={pedido}>
+      <Consultado consulta={consulta}>{(d) => <Conteudo d={d} rotulo={rotulo} />}</Consultado>
+    </Janela>
   )
 }
 
@@ -71,9 +50,13 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
           decisao={atual.decisao}
           origem={atual.origem}
           requer_aprovacao={atual.requer_aprovacao}
+          envio_automatico={d.envio_automatico}
+          para_pessoa_motivo={d.para_pessoa_motivo}
         />
         <Aprovacao pedido={d.order_id} decisao={atual.decisao} requerAprovacao={atual.requer_aprovacao} />
       </section>
+
+      <EnvioAutomatico d={d} />
 
       <AgenteIA
         inicio={inicio}
@@ -125,7 +108,7 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
             valor={
               d.posicao === null
                 ? 'Fora da fila, encerrar em lote'
-                : `${numero(d.posicao)}º, ${d.tratar_hoje ? 'tratar hoje' : 'fora da lista de hoje'}`
+                : `${numero(d.posicao)}º, ${lugarHoje(d)}`
             }
           />
           <div>
@@ -195,6 +178,23 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
         </dl>
       </section>
     </>
+  )
+}
+
+function lugarHoje(d: DetalheExcecao) {
+  if (d.envio_automatico) return 'fora da lista do time: mensagem enviada (simulada)'
+  return d.tratar_hoje ? 'o time trata hoje' : 'fora da lista de hoje'
+}
+
+/** A mensagem do envio simulado ou o motivo de não ter saído. */
+function EnvioAutomatico({ d }: { d: DetalheExcecao }) {
+  if (d.envio) return <MensagemEnviada envio={d.envio} />
+  if (!d.para_pessoa_motivo) return null
+  return (
+    <section className="envio-detalhe">
+      <h3>A mensagem precisa de uma pessoa</h3>
+      <p className="texto-ia">{d.para_pessoa_motivo}</p>
+    </section>
   )
 }
 
