@@ -24,6 +24,21 @@ export type Resumo = {
     recuperavel_por_valor_pago: number
     requer_aprovacao: number
   }
+  /** Primeiro dia com o envio automático (simulado). `hoje` e `faixa_hoje` são sem ele. */
+  envio_automatico: {
+    enviados: number
+    para_pessoa: number
+    recuperavel_automatico: number
+    recuperavel_time: number
+    /** Automáticas mais as do time. */
+    recuperavel_hoje: number
+    ganho_sobre_sem_envio: number
+    tratativas_hoje: number
+    requer_aprovacao_time: number
+    dias_de_fila: number
+    /** Tempo de pessoa, em média. */
+    minutos_por_tratativa: number
+  }
 }
 
 export type Excecao = {
