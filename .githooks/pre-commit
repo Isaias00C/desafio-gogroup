@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ative uma vez, na raiz do projeto: git config core.hooksPath .githooks
+exec uv run --no-project scripts/verificar_exposicao.py
