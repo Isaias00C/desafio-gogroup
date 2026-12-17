@@ -1,45 +1,23 @@
-import { useEffect, useRef } from 'react'
 import { useApi } from '../api.ts'
 import { data, dinheiro, numero, plural } from '../formato.ts'
 import { useInvestigacao } from '../investigacao.ts'
-import type { DetalheExcecao, GrupoFiltro, Opcao } from '../tipos.ts'
-import { mudarUrl } from '../url.ts'
+import type { DetalheExcecao, Opcao } from '../tipos.ts'
 import AgenteIA from './AgenteIA.tsx'
 import Aprovacao from './Aprovacao.tsx'
 import Barras from './Barras.tsx'
 import Consultado from './Consultado.tsx'
 import Etiquetas from './Etiquetas.tsx'
+import Janela from './Janela.tsx'
 import Link from './Link.tsx'
+import type { Rotulo } from './rotulo.ts'
 import { EM_RISCO } from './series.ts'
 
-type Rotulo = (grupo: GrupoFiltro, codigo: string) => string
-
 export default function DetalhePedido({ pedido, rotulo }: { pedido: string; rotulo: Rotulo }) {
-  const janela = useRef<HTMLDialogElement>(null)
   const consulta = useApi<DetalheExcecao>(`/api/excecoes/${encodeURIComponent(pedido)}`)
-
-  useEffect(() => {
-    if (!janela.current?.open) janela.current?.showModal()
-  }, [])
-
   return (
-    <dialog
-      ref={janela}
-      className="detalhe"
-      aria-labelledby="titulo-pedido"
-      onClose={() => mudarUrl({ pedido: null })}
-      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-    >
-      <div className="detalhe-corpo">
-        <div className="detalhe-topo">
-          <h2 id="titulo-pedido">Pedido {pedido}</h2>
-          <button type="button" className="botao" onClick={() => janela.current?.close()}>
-            Fechar
-          </button>
-        </div>
-        <Consultado consulta={consulta}>{(d) => <Conteudo d={d} rotulo={rotulo} />}</Consultado>
-      </div>
-    </dialog>
+    <Janela pedido={pedido}>
+      <Consultado consulta={consulta}>{(d) => <Conteudo d={d} rotulo={rotulo} />}</Consultado>
+    </Janela>
   )
 }
 
