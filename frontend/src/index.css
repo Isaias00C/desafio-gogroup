@@ -29,6 +29,23 @@
   --aprovada-fundo: #e0f3e3;
   --aprovada-texto: #0b5a1a;
 
+  /* Faixas de atraso: fundo e texto do marcador, e o tom forte para borda e barra */
+  --fundo-sem_atraso: #e9ebee;
+  --texto-sem_atraso: #3d4046;
+  --forte-sem_atraso: #7a7e85;
+  --fundo-de_1_a_2: #d9f0dd;
+  --texto-de_1_a_2: #0b4f17;
+  --forte-de_1_a_2: #2e8b3a;
+  --fundo-de_3_a_5: #ffecb0;
+  --texto-de_3_a_5: #5a4000;
+  --forte-de_3_a_5: #b88600;
+  --fundo-de_6_a_10: #fde0dd;
+  --texto-de_6_a_10: #8c1d18;
+  --forte-de_6_a_10: #d03a32;
+  --fundo-mais_de_10: #eadcfb;
+  --texto-mais_de_10: #4a148c;
+  --forte-mais_de_10: #7b2fbf;
+
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.45;
   color: var(--texto);
@@ -64,6 +81,22 @@
     --atencao-texto: #ffd887;
     --aprovada-fundo: #14331a;
     --aprovada-texto: #93dd9f;
+
+    --fundo-sem_atraso: #2b2d31;
+    --texto-sem_atraso: #d5d7db;
+    --forte-sem_atraso: #8a8e95;
+    --fundo-de_1_a_2: #14391d;
+    --texto-de_1_a_2: #a5e6b0;
+    --forte-de_1_a_2: #3f9e4d;
+    --fundo-de_3_a_5: #433200;
+    --texto-de_3_a_5: #ffdc85;
+    --forte-de_3_a_5: #c99a14;
+    --fundo-de_6_a_10: #4a1714;
+    --texto-de_6_a_10: #ffb4ab;
+    --forte-de_6_a_10: #e5534b;
+    --fundo-mais_de_10: #33204d;
+    --texto-mais_de_10: #dcc2ff;
+    --forte-mais_de_10: #a371e8;
   }
 }
 
@@ -682,6 +715,64 @@ textarea {
 
 .paginacao select {
   width: auto;
+}
+
+/* Marcadores de atraso */
+
+.marcador {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--forte);
+  border-left-width: 0.5rem;
+  border-radius: 4px;
+  background: var(--marcador-fundo);
+  color: var(--marcador-texto);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.faixa-sem_atraso {
+  --forte: var(--forte-sem_atraso);
+  --marcador-fundo: var(--fundo-sem_atraso);
+  --marcador-texto: var(--texto-sem_atraso);
+}
+
+.faixa-de_1_a_2 {
+  --forte: var(--forte-de_1_a_2);
+  --marcador-fundo: var(--fundo-de_1_a_2);
+  --marcador-texto: var(--texto-de_1_a_2);
+}
+
+.faixa-de_3_a_5 {
+  --forte: var(--forte-de_3_a_5);
+  --marcador-fundo: var(--fundo-de_3_a_5);
+  --marcador-texto: var(--texto-de_3_a_5);
+}
+
+.faixa-de_6_a_10 {
+  --forte: var(--forte-de_6_a_10);
+  --marcador-fundo: var(--fundo-de_6_a_10);
+  --marcador-texto: var(--texto-de_6_a_10);
+}
+
+.faixa-mais_de_10 {
+  --forte: var(--forte-mais_de_10);
+  --marcador-fundo: var(--fundo-mais_de_10);
+  --marcador-texto: var(--texto-mais_de_10);
+}
+
+.legenda-atraso,
+.legenda-atraso ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legenda-atraso {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
 }
 
 /* Em resolução */
@@ -1560,6 +1651,7 @@ ul.lista {
   .divisao i,
   .divisao-barra span,
   .legenda i,
+  .marcador,
   .medidor span {
     forced-color-adjust: none;
   }

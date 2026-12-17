@@ -2,6 +2,7 @@ import { numero } from '../formato.ts'
 import type { Resumo } from '../tipos.ts'
 import { mudarUrl, useParametros } from '../url.ts'
 import { lerOrdem, verTodos } from './filtros.ts'
+import Link from './Link.tsx'
 
 /** Escolhe entre os pedidos de hoje e todos os casos. */
 export default function EscolhaLista({ resumo }: { resumo?: Resumo }) {
@@ -9,7 +10,7 @@ export default function EscolhaLista({ resumo }: { resumo?: Resumo }) {
   const todos = verTodos(parametros)
   const { campo, direcao } = lerOrdem(parametros)
   const opcoes = [
-    { ver: null, rotulo: 'Hoje', total: resumo?.hoje.pedidos, marcada: !todos },
+    { ver: null, rotulo: 'Hoje, do time', total: resumo?.hoje.pedidos, marcada: !todos },
     { ver: 'todos', rotulo: 'Todos os casos', total: resumo?.total_excecoes, marcada: todos },
   ]
   return (
@@ -29,7 +30,16 @@ export default function EscolhaLista({ resumo }: { resumo?: Resumo }) {
           </label>
         ))}
       </fieldset>
-      <p>{textoDaEscolha(todos, campo === 'posicao' && direcao === 'asc')}</p>
+      <p>
+        {textoDaEscolha(todos, campo === 'posicao' && direcao === 'asc')}
+        {!todos && (
+          <>
+            {' '}
+            Os pedidos com mensagem enviada sozinha (simulada) ficam de fora, por isso a numeração salta.{' '}
+            <Link href="?aba=resolucao">Ver em resolução</Link>
+          </>
+        )}
+      </p>
     </div>
   )
 }
@@ -38,5 +48,5 @@ function textoDaEscolha(todos: boolean, naOrdemDaFila: boolean) {
   if (todos) return 'Os alarmes falsos não ocupam a fila: são encerrados em lote.'
   return naOrdemDaFila
     ? 'Comece pelo primeiro: a lista vai do maior valor recuperável para o menor.'
-    : 'Comece pelo 1º da fila. Para voltar à ordem dela, ordene pela fila.'
+    : 'Siga a numeração da fila. Para voltar à ordem dela, ordene pela fila.'
 }
