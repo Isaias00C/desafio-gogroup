@@ -1103,8 +1103,10 @@ ul.lista {
 }
 
 .legenda-linha i {
-  width: 1.25rem;
-  height: 2px;
+  width: 1.5rem;
+  height: 0;
+  border-top: 2px solid;
+  border-radius: 0;
   vertical-align: 0.25rem;
 }
 
@@ -1245,6 +1247,11 @@ ul.lista {
   stroke-linecap: round;
 }
 
+.curva path.tracejada {
+  stroke-dasharray: 6 5;
+  stroke-linecap: butt;
+}
+
 .curva circle {
   stroke: var(--superficie);
   stroke-width: 2;
@@ -1272,6 +1279,10 @@ ul.lista {
   padding: 0.25rem 0;
   color: var(--acento);
   cursor: pointer;
+}
+
+.rolagem {
+  overflow-x: auto;
 }
 
 .tabela-grafico table {
@@ -1372,6 +1383,79 @@ ul.lista {
 .conclusao {
   margin-top: 0.75rem;
   font-size: 0.9375rem;
+}
+
+/* Quatro formas de trabalhar e cenários */
+
+.quatro,
+.cenarios {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.quatro :is(th, td),
+.cenarios :is(th, td) {
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--borda);
+  text-align: right;
+  vertical-align: top;
+}
+
+.quatro :is(th, td):first-child,
+.cenarios :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.quatro thead th,
+.cenarios thead th {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--texto-fraco);
+  vertical-align: bottom;
+}
+
+.quatro tbody th {
+  font-weight: 600;
+}
+
+.quatro td strong {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quatro small {
+  display: block;
+}
+
+.quatro .quatro-proposta {
+  border: 2px solid var(--acento);
+  background: var(--acento-fraco);
+}
+
+.quatro .quatro-proposta small {
+  color: var(--texto);
+}
+
+.cenarios {
+  font-size: 0.875rem;
+}
+
+.cenarios tbody th {
+  max-width: 24rem;
+  font-weight: 600;
+}
+
+.cenarios small {
+  display: block;
+  font-weight: 400;
+}
+
+.cenarios td {
+  white-space: nowrap;
 }
 
 /* Premissas */
@@ -1520,6 +1604,43 @@ ul.lista {
     color: var(--texto-fraco);
   }
 
+  /* Cada cenário vira um bloco, com o nome de cada coluna ao lado do valor */
+  .cenarios,
+  .cenarios tbody,
+  .cenarios tr,
+  .cenarios tbody th {
+    display: block;
+  }
+
+  .cenarios thead {
+    display: none;
+  }
+
+  .cenarios tbody tr {
+    padding: 0.625rem 0;
+    border-top: 1px solid var(--borda);
+  }
+
+  .cenarios tbody th,
+  .cenarios td {
+    max-width: none;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+
+  .cenarios td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .cenarios td::before {
+    content: attr(data-rotulo);
+    color: var(--texto-fraco);
+    white-space: normal;
+    text-align: left;
+  }
+
   /* Com dois cartões lado a lado, o rótulo sobe para a barra ter espaço */
   .cartao:not(.cartao-inteiro) .barras li {
     grid-template-columns: minmax(0, 1fr);
@@ -1631,6 +1752,22 @@ ul.lista {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     padding: 0.5rem 0;
+  }
+
+  .quatro :is(th, td) {
+    padding: 0.625rem 0.25rem;
+  }
+
+  .quatro td strong {
+    font-size: 1.0625rem;
+  }
+
+  .quatro tbody th {
+    font-size: 0.875rem;
+  }
+
+  .tabela-grafico table {
+    font-size: 0.75rem;
   }
 
   .causa,

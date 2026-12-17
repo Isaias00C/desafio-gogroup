@@ -175,9 +175,18 @@ export type Decisoes = {
   origem: Record<Origem, number>
 }
 
-export type PontoCurva = { dia: number; pedidos: number; nossa_fila: number; ordem_chegada: number }
+export type PontoCurva = {
+  dia: number
+  pedidos: number
+  nossa_fila: number
+  ordem_chegada: number
+  nossa_fila_com_envio: number
+}
+
+type Resultado = { tratativas: number; recuperavel: number }
 
 export type Impacto = {
+  comparacao: { ordem: 'chegada' | 'nossa'; rotulo: string; sem_envio: Resultado; com_envio: Resultado }[]
   curva: PontoCurva[]
   hoje_por_tipo: { tipo: string; rotulo: string; nossa_fila: number; ordem_chegada: number }[]
   cenarios: {
@@ -186,6 +195,8 @@ export type Impacto = {
     nossa_fila: number
     ordem_chegada: number
     ganho: number
+    nossa_fila_com_envio: number
+    ordem_chegada_com_envio: number
   }[]
 }
 

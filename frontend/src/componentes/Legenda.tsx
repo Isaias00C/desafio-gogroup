@@ -7,7 +7,13 @@ export default function Legenda({ series, forma = 'barra' }: Props) {
     <p className={`legenda legenda-${forma}`}>
       {series.map((serie) => (
         <span key={serie.rotulo}>
-          <i style={{ background: serie.cor }} />
+          <i
+            style={
+              forma === 'linha'
+                ? { borderTopColor: serie.cor, borderTopStyle: serie.tracejada ? 'dashed' : 'solid' }
+                : { background: serie.cor }
+            }
+          />
           {serie.rotulo}
         </span>
       ))}
