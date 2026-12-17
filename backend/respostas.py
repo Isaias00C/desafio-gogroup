@@ -1,9 +1,11 @@
 """Transforma a fila calculada nas respostas descritas em docs/api.md."""
 
+import math
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Sequence
 
+import envio_automatico
 import rotulos
 from causas import alerta_do_pedido, causa_do_pedido
 from decisao import REQUER_APROVACAO, ROTULOS
@@ -11,16 +13,28 @@ from fila import (
     Excecao,
     comparar_hoje,
     curva,
+    do_time,
+    enviados,
     motivo,
     na_fila,
+    para_pessoa,
     por_ordem_de_chegada,
     por_valor_pago,
     somar_recuperavel,
     testar_cenarios,
 )
 from prazos import HOJE
-from premissas import CAPACIDADE_DIA
+from premissas import CAPACIDADE_DIA, MINUTOS_POR_TRATATIVA, STATUS_DE_ESPERA
 from risco import alto_valor
+
+# (código, rótulo, até quantos dias úteis de atraso)
+FAIXAS_DE_ATRASO = [
+    ("sem_atraso", "Sem atraso", 0),
+    ("de_1_a_2", "1 a 2 dias úteis", 2),
+    ("de_3_a_5", "3 a 5 dias úteis", 5),
+    ("de_6_a_10", "6 a 10 dias úteis", 10),
+    ("mais_de_10", "Mais de 10 dias úteis", math.inf),
+]
 
 ROTULOS_FILTRO = {"tipo": rotulos.TIPOS, "status": rotulos.STATUS, "decisao": ROTULOS}
 
@@ -87,6 +101,26 @@ def resumo(fila: Sequence[Excecao]) -> dict:
             "requer_aprovacao": sum(_requer_aprovacao(e) for e in nossa),
         },
         "faixa_hoje": {"minimo": min(cenarios), "maximo": max(cenarios)},
+        "envio_automatico": _resumo_do_envio(com_posicao, hoje["nossa_fila"]),
+    }
+
+
+def _resumo_do_envio(com_posicao: Sequence[Excecao], recuperavel_sem_envio: float) -> dict:
+    automaticos = enviados(com_posicao)
+    time = do_time(com_posicao)
+    recuperavel_hoje = somar_recuperavel(automaticos + time)
+    tratativas = len(automaticos) + len(time)
+    return {
+        "enviados": len(automaticos),
+        "para_pessoa": len(para_pessoa(com_posicao)),
+        "recuperavel_automatico": somar_recuperavel(automaticos),
+        "recuperavel_time": somar_recuperavel(time),
+        "recuperavel_hoje": recuperavel_hoje,
+        "ganho_sobre_sem_envio": round(recuperavel_hoje - recuperavel_sem_envio, 2),
+        "tratativas_hoje": tratativas,
+        "requer_aprovacao_time": sum(_requer_aprovacao(e) for e in time),
+        "dias_de_fila": round((len(com_posicao) - len(automaticos)) / CAPACIDADE_DIA, 1),
+        "minutos_por_tratativa": round(len(time) * MINUTOS_POR_TRATATIVA / max(1, tratativas), 1),
     }
 
 
@@ -116,6 +150,8 @@ def item(e: Excecao) -> dict:
         "origem": e.decisao.origem,
         "requer_aprovacao": _requer_aprovacao(e),
         "motivo": motivo(e),
+        "envio_automatico": e.envio_automatico,
+        "para_pessoa_motivo": e.para_pessoa_motivo,
     }
 
 
@@ -156,6 +192,7 @@ def detalhe(e: Excecao, investigacao: dict | None = None) -> dict:
             for opcao in e.opcoes
         ],
         "investigacao": investigacao,
+        "envio": envio_automatico.mensagem(p, e.acao_envio) if e.envio_automatico else None,
     }
 
 
@@ -192,6 +229,86 @@ def listar(
         "pagina": pagina,
         "por_pagina": por_pagina,
         "itens": [item(e) for e in achados[inicio : inicio + por_pagina]],
+    }
+
+
+def faixa_de_atraso(dias: int) -> str:
+    return next(codigo for codigo, _, limite in FAIXAS_DE_ATRASO if dias <= limite)
+
+
+def listar_envios(
+    fila: Sequence[Excecao],
+    situacao: str = "enviado",
+    pagina: int = 1,
+    por_pagina: int = 25,
+    faixa: str | None = None,
+    acao: str | None = None,
+) -> dict:
+    automaticos = enviados(fila)
+    pessoas = para_pessoa(fila)
+    grupo = automaticos if situacao == "enviado" else pessoas
+    achados = [
+        e
+        for e in grupo
+        if (faixa is None or faixa_de_atraso(e.pedido.dias_atraso) == faixa)
+        and (acao is None or e.acao_envio == acao)
+    ]
+    # A fila já vem por posição e a ordenação é estável: a posição desempata.
+    achados.sort(key=lambda e: -e.pedido.dias_atraso)
+    inicio = (pagina - 1) * por_pagina
+    return {
+        "total": len(achados),
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "enviados": len(automaticos),
+        "para_pessoa": len(pessoas),
+        "recuperavel_enviados": somar_recuperavel(automaticos),
+        "por_faixa": _por_faixa(grupo),
+        "por_acao": _por_acao(grupo),
+        "itens": [_item_do_envio(e) for e in achados[inicio : inicio + por_pagina]],
+    }
+
+
+def _por_faixa(grupo: Sequence[Excecao]) -> list[dict]:
+    contagem = Counter(faixa_de_atraso(e.pedido.dias_atraso) for e in grupo)
+    return [
+        {"codigo": codigo, "rotulo": rotulo, "quantidade": contagem[codigo]}
+        for codigo, rotulo, _ in FAIXAS_DE_ATRASO
+    ]
+
+
+def _por_acao(grupo: Sequence[Excecao]) -> list[dict]:
+    contagem = Counter(e.acao_envio for e in grupo)
+    linhas = [
+        {"codigo": codigo, "rotulo": ROTULOS[codigo], "quantidade": contagem[codigo]}
+        for codigo in STATUS_DE_ESPERA
+    ]
+    return sorted(linhas, key=lambda linha: -linha["quantidade"])
+
+
+def _item_do_envio(e: Excecao) -> dict:
+    p = e.pedido
+    texto = envio_automatico.mensagem(p, e.acao_envio) if e.envio_automatico else {}
+    return {
+        "order_id": p.order_id,
+        "posicao": e.posicao,
+        "marca": p.marca,
+        "tipo": p.tipo,
+        "tipo_rotulo": rotulos.TIPOS[p.tipo],
+        "acao": e.acao_envio,
+        "acao_rotulo": ROTULOS[e.acao_envio],
+        "destinatario": envio_automatico.destinatario(e.acao_envio),
+        "transportadora": p.transportadora,
+        "uf": p.uf,
+        "cidade": p.cidade,
+        "status": p.status,
+        "dias_atraso": p.dias_atraso,
+        "faixa_atraso": faixa_de_atraso(p.dias_atraso),
+        "valor_recuperavel": e.valor_recuperavel,
+        "situacao": "enviado" if e.envio_automatico else "pessoa",
+        "motivo": e.para_pessoa_motivo,
+        "assunto": texto.get("assunto"),
+        "texto": texto.get("texto"),
     }
 
 
@@ -255,4 +372,31 @@ def impacto(fila: Sequence[Excecao]) -> dict:
         for tipo, rotulo in rotulos.TIPOS.items()
     ]
     por_tipo.sort(key=lambda linha: (-linha["nossa_fila"], -linha["ordem_chegada"]))
-    return {"curva": curva(fila), "hoje_por_tipo": por_tipo, "cenarios": testar_cenarios(fila)}
+    return {
+        "curva": curva(fila),
+        "hoje_por_tipo": por_tipo,
+        "cenarios": testar_cenarios(fila),
+        "comparacao": _comparar_ordens(fila),
+    }
+
+
+def _comparar_ordens(fila: Sequence[Excecao]) -> list[dict]:
+    """Um dia de trabalho em cada ordem, sem e com os envios automáticos."""
+    automaticos = enviados(na_fila(fila))
+    ordens = (
+        ("chegada", "Ordem de chegada", por_ordem_de_chegada(fila)),
+        ("nossa", "Nossa fila", na_fila(fila)),
+    )
+    return [
+        {
+            "ordem": codigo,
+            "rotulo": rotulo,
+            "sem_envio": _total_do_dia(ordenadas[:CAPACIDADE_DIA]),
+            "com_envio": _total_do_dia(automaticos + do_time(ordenadas)),
+        }
+        for codigo, rotulo, ordenadas in ordens
+    ]
+
+
+def _total_do_dia(tratadas: Sequence[Excecao]) -> dict:
+    return {"tratativas": len(tratadas), "recuperavel": somar_recuperavel(tratadas)}

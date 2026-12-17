@@ -151,6 +151,18 @@ def decisoes(fila: FilaComIA) -> dict:
     return respostas.decisoes(fila)
 
 
+@app.get("/api/envios")
+def envios(
+    fila: FilaDaRegra,
+    situacao: Literal["enviado", "pessoa"] = "enviado",
+    pagina: Annotated[int, Query(ge=1)] = 1,
+    por_pagina: Annotated[int, Query(ge=1, le=100)] = 25,
+    faixa: Literal["sem_atraso", "de_1_a_2", "de_3_a_5", "de_6_a_10", "mais_de_10"] | None = None,
+    acao: Literal["cobrar_transportadora", "confirmar_endereco", "avisar_cliente", "lembrar_pagamento"] | None = None,
+) -> dict:
+    return respostas.listar_envios(fila, situacao, pagina, por_pagina, faixa, acao)
+
+
 @app.get("/api/impacto")
 def impacto(fila: FilaDaRegra) -> dict:
     return respostas.impacto(fila)

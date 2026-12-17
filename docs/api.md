@@ -17,7 +17,8 @@ Regras gerais:
 | `valor_em_risco` | Perda esperada, em reais, se ninguém tratar o pedido |
 | `valor_recuperavel` | Parte dessa perda que a tratativa evita, já descontado o custo da própria ação. É o que ordena a fila |
 | `posicao` | Lugar na nossa fila, a partir de 1. Nulo nos alarmes falsos |
-| `tratar_hoje` | `true` para os 150 primeiros da fila |
+| `tratar_hoje` | `true` para os 150 primeiros da fila entre os que não foram enviados automaticamente (a lista do time) |
+| `envio_automatico` | `true` quando a mensagem da tratativa sai sozinha, com envio simulado |
 | `dias_atraso` | Dias úteis de atraso contra a data prometida correta |
 | `alarme_falso` | Aberto como atraso, mas no prazo pela regra de dias úteis |
 | `origem` | Quem decidiu: `regra` (cálculo no código) ou `ia` (agente de IA). A tela precisa mostrar essa diferença |
@@ -315,3 +316,139 @@ Um pedido investigado passa a ter `origem: "ia"`, com a decisão, o custo e o va
 ## Aprovação
 
 Fica só no navegador de quem está usando (`localStorage`), porque o link é público e sem login. Aprovar não envia nada de verdade, e a tela precisa dizer isso.
+
+---
+
+# Terceira etapa: envio automático das tratativas sem aprovação
+
+O que está aqui vale sobre o texto acima quando houver diferença.
+
+## Regra
+
+- O envio é **simulado**: nada sai e nada é gravado. É regra no código, sem IA, derivada da fila da regra. Uma investigação da IA depois não desfaz o envio nem muda o texto.
+- Candidato: está na fila (não é alarme falso), a regra decidiu uma das ações abaixo e o `valor_recuperavel` é maior que zero.
+- Candidato que já está esperando o destinatário vai para uma pessoa. Os demais são enviados.
+
+| Ação | Destinatário | Vai para uma pessoa quando o status é |
+| --- | --- | --- |
+| `cobrar_transportadora` | `transportadora` | `aguardando_transportadora` |
+| `confirmar_endereco` | `cliente` | `aguardando_cliente` |
+| `avisar_cliente` | `cliente` | `aguardando_cliente` |
+| `lembrar_pagamento` | `cliente` | `aguardando_cliente` |
+
+- `posicao` não muda. `tratar_hoje` passa a ser a lista do time: os 150 primeiros entre os não enviados.
+- Envio não consome tempo do time, que continua com 150 tratativas de 12 minutos.
+- Os campos que já existiam em `resumo.hoje`, `faixa_hoje`, `cenarios`, `curva` e `hoje_por_tipo` continuam significando **sem envio automático**.
+
+## Campos novos
+
+Item de `GET /api/excecoes` (e detalhe):
+
+| Campo | Significado |
+| --- | --- |
+| `envio_automatico` | `true` ou `false` |
+| `para_pessoa_motivo` | Texto para a tela, preenchido só no candidato que não foi enviado. Nos demais, nulo |
+
+Detalhe: `envio`, nulo quando `envio_automatico` é `false`. `destinatario` é `cliente` ou `transportadora`.
+
+```json
+{ "envio": { "destinatario": "transportadora", "assunto": "Assunto", "texto": "Texto fixo montado pelo código" } }
+```
+
+## GET /api/envios
+
+| Parâmetro | Valor |
+| --- | --- |
+| `situacao` | `enviado` (padrão) ou `pessoa` |
+| `pagina`, `por_pagina` | Padrão 1 e 25. `por_pagina` vai até 100 |
+| `faixa` | Opcional: `sem_atraso`, `de_1_a_2`, `de_3_a_5`, `de_6_a_10` ou `mais_de_10` |
+| `acao` | Opcional: `cobrar_transportadora`, `confirmar_endereco`, `avisar_cliente` ou `lembrar_pagamento` |
+
+- Os itens vêm por `dias_atraso`, do maior para o menor, e depois por posição na fila. Os números são os da regra.
+- `total` conta a situação pedida já com os filtros `faixa` e `acao`.
+- `enviados`, `para_pessoa` e `recuperavel_enviados` são sempre os totais gerais.
+- `por_faixa` e `por_acao` contam a situação pedida, sem os filtros `faixa` e `acao`. Todas as faixas (na ordem acima) e as quatro ações (da maior quantidade para a menor) aparecem, mesmo com zero.
+- `dias_atraso` é em dias úteis. Num pedido entregue, é o atraso até a entrega.
+
+```json
+{
+  "total": 0,
+  "pagina": 1,
+  "por_pagina": 25,
+  "enviados": 0,
+  "para_pessoa": 0,
+  "recuperavel_enviados": 0.0,
+  "por_faixa": [{ "codigo": "sem_atraso", "rotulo": "Sem atraso", "quantidade": 0 }],
+  "por_acao": [{ "codigo": "cobrar_transportadora", "rotulo": "Cobrar a transportadora", "quantidade": 0 }],
+  "itens": [
+    {
+      "order_id": "GC0000001",
+      "posicao": 1,
+      "marca": "Gocase",
+      "tipo": "rastreio_parado",
+      "tipo_rotulo": "Rastreio parado",
+      "acao": "cobrar_transportadora",
+      "acao_rotulo": "Cobrar a transportadora",
+      "destinatario": "transportadora",
+      "transportadora": "Transportadora Exemplo",
+      "uf": "SP",
+      "cidade": "Cidade Exemplo",
+      "status": "aberta",
+      "dias_atraso": 3,
+      "faixa_atraso": "de_3_a_5",
+      "valor_recuperavel": 0.0,
+      "situacao": "enviado",
+      "motivo": null,
+      "assunto": "Assunto",
+      "texto": "Mensagem"
+    }
+  ]
+}
+```
+
+Com `situacao: "pessoa"`, `motivo` vem preenchido e `assunto` e `texto` são nulos.
+
+## GET /api/resumo: `envio_automatico`
+
+```json
+{
+  "envio_automatico": {
+    "enviados": 0,
+    "para_pessoa": 0,
+    "recuperavel_automatico": 0.0,
+    "recuperavel_time": 0.0,
+    "recuperavel_hoje": 0.0,
+    "ganho_sobre_sem_envio": 0.0,
+    "tratativas_hoje": 0,
+    "requer_aprovacao_time": 0,
+    "dias_de_fila": 0.0,
+    "minutos_por_tratativa": 0.0
+  }
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `recuperavel_hoje` | Automático + os 150 do time |
+| `ganho_sobre_sem_envio` | `recuperavel_hoje` − `hoje.recuperavel_nossa_fila` |
+| `tratativas_hoje` | Enviados + os 150 do time |
+| `requer_aprovacao_time` | Quantos dos 150 do time precisam de aprovação |
+| `dias_de_fila` | O que sobra para o time ÷ 150, com 1 casa |
+| `minutos_por_tratativa` | Tempo de pessoa em média: 150 × 12 ÷ `tratativas_hoje`, com 1 casa |
+
+## GET /api/impacto
+
+- `comparacao`, novo, com a ordem de chegada primeiro. Os envios automáticos são os mesmos nas duas ordens, e o time faz os 150 primeiros do restante em cada uma.
+
+```json
+{
+  "comparacao": [
+    { "ordem": "chegada", "rotulo": "Ordem de chegada", "sem_envio": { "tratativas": 150, "recuperavel": 0.0 }, "com_envio": { "tratativas": 150, "recuperavel": 0.0 } },
+    { "ordem": "nossa", "rotulo": "Nossa fila", "sem_envio": { "tratativas": 150, "recuperavel": 0.0 }, "com_envio": { "tratativas": 150, "recuperavel": 0.0 } }
+  ]
+}
+```
+
+- Cada ponto de `curva` ganha `nossa_fila_com_envio`: os envios mais os primeiros 150 × `dia` do restante. O último ponto é igual ao de `nossa_fila`. `pedidos` continua contando o sem envio.
+- Cada item de `cenarios` ganha `nossa_fila_com_envio` e `ordem_chegada_com_envio`. Quem é enviado é decidido com as premissas padrão; o cenário só mede o valor de novo.
+
