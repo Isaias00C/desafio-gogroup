@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Consulta } from '../api.ts'
-import { numero } from '../formato.ts'
+import { legivel, numero } from '../formato.ts'
 import type { Filtros } from '../tipos.ts'
 import { mudarUrl, useParametros } from '../url.ts'
+import Filtro from './Filtro.tsx'
 import {
   GRUPOS_FILTRO,
   lerOrdem,
@@ -16,31 +17,27 @@ import {
 
 export default function BarraFiltros({ consulta }: { consulta: Consulta<Filtros> }) {
   const parametros = useParametros()
-  const [abertos, setAbertos] = useState(false)
   const todosOsCasos = verTodos(parametros)
-  const usados = GRUPOS_FILTRO.filter((g) => parametros.get(g.id)).length
   const { campo, direcao } = lerOrdem(parametros)
 
+  const ativos = GRUPOS_FILTRO.filter((g) => parametros.get(g.id)).map((g) => {
+    const valor = parametros.get(g.id) ?? ''
+    const opcao = consulta.dados?.[g.id].find((o) => o.codigo === valor)
+    return {
+      id: g.id,
+      rotulo: `${g.rotulo}: ${opcao?.rotulo ?? legivel(valor)}`,
+      remover: () => mudarUrl({ pagina: null, [g.id]: null }),
+    }
+  })
+
   return (
-    <div className="filtros">
-      <div className="filtros-linha">
-        <button
-          type="button"
-          className="botao so-celular"
-          aria-expanded={abertos}
-          aria-controls="filtros-opcoes"
-          onClick={() => setAbertos(!abertos)}
-        >
-          Filtros e ordem{usados > 0 && ` (${usados})`}
-        </button>
-        <CampoBusca valor={parametros.get('busca') ?? ''} />
-        {temFiltro(parametros) && (
-          <button type="button" className="botao-texto" onClick={limparFiltros}>
-            Limpar filtros
-          </button>
-        )}
-      </div>
-      <div id="filtros-opcoes" className="filtros-opcoes" data-abertos={abertos}>
+    <>
+      <Filtro
+        ativos={ativos}
+        podeLimpar={temFiltro(parametros)}
+        limpar={limparFiltros}
+        aVista={<CampoBusca valor={parametros.get('busca') ?? ''} />}
+      >
         {GRUPOS_FILTRO.map(({ id, rotulo, todos }) => {
           const valor = parametros.get(id) ?? ''
           const opcoes = consulta.dados?.[id] ?? []
@@ -87,7 +84,7 @@ export default function BarraFiltros({ consulta }: { consulta: Consulta<Filtros>
             <option value="desc">Decrescente</option>
           </select>
         </label>
-      </div>
+      </Filtro>
       {consulta.erro && (
         <p className="descricao" role="alert">
           As opções dos filtros não carregaram.{' '}
@@ -96,7 +93,7 @@ export default function BarraFiltros({ consulta }: { consulta: Consulta<Filtros>
           </button>
         </p>
       )}
-    </div>
+    </>
   )
 }
 
