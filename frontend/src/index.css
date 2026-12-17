@@ -649,6 +649,17 @@ textarea {
   color: var(--aprovada-texto);
 }
 
+.etiqueta-enviada {
+  border-color: var(--acento);
+  background: var(--acento-fraco);
+}
+
+.etiqueta-pessoa {
+  border-color: currentColor;
+  background: var(--atencao-fundo);
+  color: var(--atencao-texto);
+}
+
 .etiqueta-recusada {
   border-color: currentColor;
   color: var(--erro);
@@ -671,6 +682,60 @@ textarea {
 
 .paginacao select {
   width: auto;
+}
+
+/* Em resolução */
+
+.introducao {
+  max-width: 80ch;
+  margin: 0.125rem 0 1.25rem;
+}
+
+.envios {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.envios li,
+.envio-detalhe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+  padding: 1rem;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.envios li {
+  background: var(--superficie);
+  font-size: 0.875rem;
+}
+
+.envio-detalhe h3 {
+  margin: 0;
+}
+
+.envio-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.envio-pedido {
+  font-weight: 600;
+}
+
+.envios summary {
+  color: var(--acento);
+  cursor: pointer;
+}
+
+.envio-texto {
+  max-width: 80ch;
+  margin-top: 0.5rem;
 }
 
 /* Detalhe do pedido */

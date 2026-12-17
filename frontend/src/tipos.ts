@@ -50,6 +50,10 @@ export type Excecao = {
   origem: Origem
   requer_aprovacao: boolean
   motivo: string
+  /** A mensagem saiu sozinha, por regra. O envio é simulado. */
+  envio_automatico: boolean
+  /** Por que a mensagem não saiu sozinha. */
+  para_pessoa_motivo: string | null
 }
 
 export type ListaExcecoes = {
@@ -75,6 +79,48 @@ export type DetalheExcecao = Excecao & {
   alerta: string | null
   opcoes: Opcao[]
   investigacao: Investigacao | null
+  envio: { destinatario: Destinatario; assunto: string; texto: string } | null
+}
+
+export type SituacaoEnvio = 'enviado' | 'pessoa'
+export type Destinatario = 'cliente' | 'transportadora'
+export type FaixaAtraso = 'sem_atraso' | 'de_1_a_2' | 'de_3_a_5' | 'de_6_a_10' | 'mais_de_10'
+type Contagem<C extends string = string> = { codigo: C; rotulo: string; quantidade: number }
+
+export type Envio = {
+  order_id: string
+  posicao: number | null
+  marca: string
+  transportadora: string | null
+  uf: string
+  cidade: string
+  status: string
+  tipo: string
+  tipo_rotulo: string
+  acao: string
+  acao_rotulo: string
+  destinatario: Destinatario
+  dias_atraso: number
+  faixa_atraso: FaixaAtraso
+  valor_recuperavel: number
+  situacao: SituacaoEnvio
+  motivo: string | null
+  assunto: string | null
+  texto: string | null
+}
+
+export type Envios = {
+  /** Total da situação pedida. Os três números seguintes são gerais. */
+  total: number
+  pagina: number
+  por_pagina: number
+  enviados: number
+  para_pessoa: number
+  recuperavel_enviados: number
+  /** Da situação pedida, sem os filtros de faixa e de ação. */
+  por_faixa: Contagem<FaixaAtraso>[]
+  por_acao: Contagem[]
+  itens: Envio[]
 }
 
 export type Opcao = {

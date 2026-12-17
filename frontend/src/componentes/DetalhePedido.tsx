@@ -9,6 +9,7 @@ import Consultado from './Consultado.tsx'
 import Etiquetas from './Etiquetas.tsx'
 import Janela from './Janela.tsx'
 import Link from './Link.tsx'
+import MensagemEnviada from './MensagemEnviada.tsx'
 import type { Rotulo } from './rotulo.ts'
 import { EM_RISCO } from './series.ts'
 
@@ -49,9 +50,13 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
           decisao={atual.decisao}
           origem={atual.origem}
           requer_aprovacao={atual.requer_aprovacao}
+          envio_automatico={d.envio_automatico}
+          para_pessoa_motivo={d.para_pessoa_motivo}
         />
         <Aprovacao pedido={d.order_id} decisao={atual.decisao} requerAprovacao={atual.requer_aprovacao} />
       </section>
+
+      <EnvioAutomatico d={d} />
 
       <AgenteIA
         inicio={inicio}
@@ -103,7 +108,7 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
             valor={
               d.posicao === null
                 ? 'Fora da fila, encerrar em lote'
-                : `${numero(d.posicao)}º, ${d.tratar_hoje ? 'tratar hoje' : 'fora da lista de hoje'}`
+                : `${numero(d.posicao)}º, ${lugarHoje(d)}`
             }
           />
           <div>
@@ -173,6 +178,23 @@ function Conteudo({ d, rotulo }: { d: DetalheExcecao; rotulo: Rotulo }) {
         </dl>
       </section>
     </>
+  )
+}
+
+function lugarHoje(d: DetalheExcecao) {
+  if (d.envio_automatico) return 'fora da lista do time: mensagem enviada (simulada)'
+  return d.tratar_hoje ? 'o time trata hoje' : 'fora da lista de hoje'
+}
+
+/** A mensagem do envio simulado ou o motivo de não ter saído. */
+function EnvioAutomatico({ d }: { d: DetalheExcecao }) {
+  if (d.envio) return <MensagemEnviada envio={d.envio} />
+  if (!d.para_pessoa_motivo) return null
+  return (
+    <section className="envio-detalhe">
+      <h3>A mensagem precisa de uma pessoa</h3>
+      <p className="texto-ia">{d.para_pessoa_motivo}</p>
+    </section>
   )
 }
 
