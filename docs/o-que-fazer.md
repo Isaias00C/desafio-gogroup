@@ -12,9 +12,9 @@ Data de referência dos dados: 30/09/2026.
 
 ## Decisões em aberto
 
-- [ ] **Dados no repositório público.** O desafio exige repositório público, mas proíbe compartilhar os dados e o enunciado. Por enquanto, `dados/` e `docs/enunciado.md` estão fora do Git. Falta decidir como a solução publicada vai ler os dados.
+- [x] **Dados no repositório público.** O desafio exige repositório público, mas proíbe compartilhar os dados e o enunciado. `dados/` e `docs/enunciado.md` ficam fora do Git, e a solução publicada lê os CSVs de um Vercel Blob privado.
 - [ ] **O que a solução publicada mostra.** O link é aberto a qualquer pessoa. Definir quais campos de pedido e cliente aparecem na tela.
-- [ ] **Modelo de IA do agente.** Claude, Groq (grátis) ou outro. A chave fica no servidor, nunca no código, e com limite de uso, porque não há login.
+- [x] **Modelo de IA do agente.** Começar com o Groq (grátis), fácil de trocar depois. A chave fica no servidor, na variável `GROQ_API_KEY`, nunca no código, e com limite de uso, porque não há login.
 
 ## 1. Preparar os dados
 
