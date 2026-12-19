@@ -16,7 +16,7 @@ Proposta inicial, em quatro partes:
 
 1. **Priorizar.** Calcular o dinheiro em risco de cada pedido (cancelamento, reenvio, reembolso e perda de recompra) e montar a lista dos 150 que devem ser tratados hoje, com o motivo de cada um.
 2. **Investigar.** Mostrar as causas por trás das exceções e separar o que se resolve caso a caso do que exige mudar o processo.
-3. **Resolver com um agente de IA.** Para cada pedido, o agente consulta os dados, decide a ação recomendada e deixa a tratativa pronta, como a mensagem ao cliente ou a cobrança à transportadora. Uma pessoa aprova o que envolve dinheiro.
+3. **Resolver com um agente de IA.** O agente trabalha sozinho, fora da página: investiga os pedidos que pedem aprovação, lê as respostas (simuladas) que chegam aos casos em acompanhamento e redige o briefing. Uma pessoa aprova o que envolve dinheiro. O site mostra totais e, por pedido, só o código e o que foi decidido.
 4. **Provar com números.** Comparar a nossa fila com a ordem de chegada e mostrar quanto dinheiro a mais é recuperado.
 
 ## O que entregar
@@ -47,22 +47,28 @@ Abra http://localhost:5173. A parte superior deve mostrar o resumo dos pedidos.
 
 O backend lê os arquivos do desafio na pasta `dados/`, na raiz do projeto. Para usar outra pasta, defina a variável de ambiente `DADOS_DIR`. Sem os arquivos, a tela avisa que os dados não foram encontrados.
 
-No site publicado, os mesmos três CSVs ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. As investigações da IA e a contagem do limite diário também ficam lá, em `investigacoes.json`.
+No site publicado, os mesmos três CSVs ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. As investigações da IA são lidas de lá, em `investigacoes.json`; o site não grava no Blob, então é preciso enviar o arquivo depois de rodar o script.
 
 Testes do backend: `uv run pytest`, dentro de `backend/`.
 
 ## Uso da API de IA
 
-O agente usa o modelo `openai/gpt-oss-120b`, pelo [Groq](https://console.groq.com). Ele só é chamado quando alguém pede a investigação de um pedido. A priorização, os cálculos e o envio automático são código comum e não usam a API.
+O agente usa o modelo `openai/gpt-oss-120b`, pelo [Groq](https://console.groq.com). O site não chama o modelo: abrir ou usar a página não gasta nada. Quem chama são três scripts, em `backend/`:
 
-Para ligar o agente na máquina local, copie `backend/.env.example` para `backend/.env` e preencha `GROQ_API_KEY`. Sem a chave, o resto funciona.
+```
+uv run python -m scripts.gerar_leituras             # lê cada resposta simulada do catálogo, sem dado de pedido
+uv run python -m scripts.redigir_briefing           # redige o briefing a partir dos totais
+uv run python -m scripts.investigar_lote --maximo 10   # investiga os pedidos de hoje que pedem aprovação
+```
+
+Cada um pula o que já foi feito e espera o limite por minuto. A priorização, os cálculos, o envio automático e o acompanhamento são código comum.
+
+Para rodar os scripts, copie `backend/.env.example` para `backend/.env` e preencha `GROQ_API_KEY`. Sem a chave, a página funciona com o que já está guardado.
 
 ### Limites
 
 | Limite | Valor | De quem |
 | --- | --- | --- |
-| Investigações por dia | 25 (`IA_LIMITE_DIARIO`) | da aplicação |
-| Intervalo por visitante | 20 segundos (`IA_INTERVALO_SEGUNDOS`) | da aplicação |
 | Chamadas por investigação | até 6 | da aplicação |
 | Chamadas por dia | 100 | do Groq, na conta do projeto |
 | Tokens por minuto | 8.000 | do Groq, na conta do projeto |
@@ -72,14 +78,14 @@ Os limites do Groq foram consultados em 17/12/2026 e podem mudar.
 
 ### Consumo
 
-Medido em 5 investigações reais, em 17/12/2026. É uma amostra pequena.
+Investigações: medido em 5 investigações reais, em 17/12/2026. É uma amostra pequena.
 
 | | Chamadas | Tokens de entrada | Tokens de saída | Total |
 | --- | --- | --- | --- | --- |
 | Uma investigação (média) | 2,2 | 3.900 | 1.100 | 5.000 (de 4.200 a 7.400) |
 | 25 investigações | 55 | 98.000 | 28.000 | 126.000 |
 
-Pela média, os limites do Groq comportam cerca de 39 investigações por dia. No pior caso, com 6 chamadas em cada uma, 25 investigações passariam das 100 chamadas diárias.
+Pela média, os limites do Groq comportam cerca de 39 investigações por dia. As 20 leituras do catálogo, em 18/12/2026, gastaram 20 chamadas e 19.598 tokens, uma vez só.
 
 ### Custo
 
@@ -91,7 +97,7 @@ Pela média, os limites do Groq comportam cerca de 39 investigações por dia. N
 | Claude Sonnet 5.5 | 2,00 / 10,00 | US$ 0,48 | US$ 14,30 |
 
 - **Os valores do Claude são estimativa,** com os tokens medidos no Groq. Cada modelo conta tokens de um jeito: com 30% a mais, o Haiku vai a US$ 0,03 nas 25 investigações. A qualidade das respostas do Claude não foi testada.
-- **A API do Claude não tem plano grátis.** Usar o Claude exigiria também reescrever `backend/cliente_groq.py`.
+- **A API do Claude não tem plano grátis.** Usar o Claude exigiria também reescrever `backend/agente/cliente_groq.py`.
 - **Preços consultados em 17/12/2026:** [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) e [Claude](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ## Verificações automáticas

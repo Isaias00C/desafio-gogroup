@@ -7,7 +7,7 @@ Regras gerais:
 - Tudo em JSON, com valores em reais como número (`1234.56`) e datas como `AAAA-MM-DD`. Quem formata é o front.
 - "Hoje" é sempre 30/09/2026, a data de referência dos dados.
 - Os códigos (`reenviar`, `atraso_entrega`) vão sem acento. Os textos para a tela vão nos campos `rotulo`, `motivo` e `descricao`.
-- Nenhuma resposta traz `customer_id`, porque o link final é público.
+- Nenhuma resposta traz `customer_id`, porque o link final é público. A única exceção é o detalhe de um caso, `GET /api/pendencias/{order_id}` (sétima etapa).
 - Erros seguem o padrão do FastAPI: `{"detail": "..."}`. Sem os arquivos de dados, a API responde 503 com uma mensagem clara.
 
 ## Conceitos
@@ -452,3 +452,416 @@ Com `situacao: "pessoa"`, `motivo` vem preenchido e `assunto` e `texto` são nul
 - Cada ponto de `curva` ganha `nossa_fila_com_envio`: os envios mais os primeiros 150 × `dia` do restante. O último ponto é igual ao de `nossa_fila`. `pedidos` continua contando o sem envio.
 - Cada item de `cenarios` ganha `nossa_fila_com_envio` e `ordem_chegada_com_envio`. Quem é enviado é decidido com as premissas padrão; o cenário só mede o valor de novo.
 
+
+---
+
+# Quarta etapa: reserva para atrasos longos
+
+O que está aqui vale sobre o texto acima quando houver diferença.
+
+## Regra
+
+- Das 150 tratativas do time em cada dia, até 30 são reservadas para os atrasos mais longos. As outras continuam por valor recuperável.
+- Entra na reserva: pedido fora dos alarmes falsos e do envio automático, ainda não entregue, que não seja `pagamento_pendente` (o cliente não pagou, então não está esperando) e com mais de 10 dias úteis de atraso (a última faixa da tabela do desafio). Vale mesmo com valor recuperável zero ou negativo.
+- Na reserva, o maior atraso vem primeiro; no empate, o maior valor recuperável. Vaga que sobra volta para a fila por valor.
+- A regra se repete a cada dia de trabalho, e `posicao`, `curva`, cenários e comparações seguem essa ordem. A ordem de chegada não muda.
+- A reserva pega os maiores atrasos entre os elegíveis que faltam, mesmo os que também entrariam pelo valor. Em cada dia, eles vêm primeiro em `posicao`, então a posição 1 é o maior atraso, e não o maior valor.
+- `posicao` conta os dias pelas tratativas do time, sem os enviados. Na série sem envio da `curva` (`nossa_fila`), cada dia são 150 pedidos com a sua própria reserva, com os mesmos elegíveis; no primeiro dia, são os mesmos pedidos das primeiras posições.
+- Vale o atraso em 30/09/2026: quem passa de 10 dias úteis enquanto espera na fila não entra depois.
+- 30 e 10 são premissas nossas, em `services/premissas.py`, e aparecem em `GET /api/premissas`.
+
+## Campos novos
+
+| Onde | Campo | Significado |
+| --- | --- | --- |
+| Item de `/api/excecoes` e detalhe | `reserva_atraso` | `true` quando o pedido entrou pela reserva |
+| `/api/resumo`, `hoje` | `reserva_atraso` | Quantos dos 150 de hoje entraram pela reserva |
+| `/api/resumo`, `hoje` | `custo_reserva_atraso` | Recuperável que os 150 teriam sem a reserva menos o que têm com ela, sem envio automático |
+| `/api/resumo`, `envio_automatico` | `custo_reserva_atraso` | A mesma diferença, com envio automático |
+
+---
+
+# Quinta etapa: o agente trabalha sozinho
+
+O que está aqui vale sobre o texto acima quando houver diferença. Segue `docs/opspilot_ai_especificacao.md` e `docs/agente-acompanhamento.md`.
+
+## Princípios
+
+- A tela abre com tudo pronto. Não há botão para acionar a IA. O único clique de trabalho é aprovar ou recusar o que gasta dinheiro.
+- Nenhuma resposta traz dado de pedido ou de cliente. Por pedido, só o código (`order_id`) e o que o sistema decidiu sobre ele. Sem valores, cidade, UF, produto, marca, transportadora, datas, status, lote ou texto que os cite. Totais e comparações continuam. A exceção é o detalhe de um caso da lista de hoje (sétima etapa).
+- Sai da API: `/api/excecoes` (lista, filtros, detalhe e investigar) e `/api/envios`. Ficam `health`, `resumo`, `decisoes`, `impacto`, `causas` e `premissas`.
+- Tudo o que depende de resposta de cliente ou transportadora é simulado, e a tela diz isso.
+
+## `GET /api/resumo`
+
+Ganha `envio_automatico.por_faixa`: `[{ "codigo": "sem_atraso", "rotulo": "Sem atraso", "quantidade": 0 }]`, todas as faixas, dos enviados.
+
+## `GET /api/pendencias`
+
+O que depende de uma pessoa hoje: os 150 do time (`tratar_hoje`), na ordem da fila. O que o agente faz ou acompanha não ocupa vaga. Se um caso acompanhado passar a depender de alguém, aparece em `precisam_de_pessoa` de `/api/acompanhamento`, nunca nos dois. Parâmetros: `tipo` (`aprovar` ou `assumir`, opcional), `pagina` (1) e `por_pagina` (50, até 150).
+
+```json
+{
+  "total": 0, "pagina": 1, "por_pagina": 50, "aprovar": 0, "assumir": 0,
+  "itens": [
+    {
+      "order_id": "GC0000001",
+      "tipo": "aprovar",
+      "acao": "reenviar",
+      "acao_rotulo": "Reenviar o pedido",
+      "motivo": "Frase curta e genérica, sem dado do pedido",
+      "reserva_atraso": false,
+      "revisao_ia": { "concorda": true, "confianca": "alta" }
+    }
+  ]
+}
+```
+
+- `aprovar`: a ação precisa de aprovação. `assumir`: o resto.
+- `revisao_ia` é nulo quando o agente de investigação ainda não passou pelo pedido. Ele roda em lote, por script, nunca por clique.
+
+## `GET /api/acompanhamento`
+
+Os casos que o agente conduz (envio automático e os que já esperavam resposta), simulados a partir de 30/09/2026 em dias úteis, sempre com o mesmo resultado.
+
+```json
+{
+  "simulado": true,
+  "total_casos": 0,
+  "dias": [{ "dia": 0, "data": "2026-09-30", "aguardando_resposta": 0, "aguardando_entrega": 0, "aguardando_aprovacao": 0, "com_pessoa": 0, "encerrado": 0 }],
+  "encerrados_por_motivo": [{ "codigo": "resolvido", "rotulo": "Resolvido", "quantidade": 0 }],
+  "passos_do_agente": [{ "codigo": "repassar", "rotulo": "Repassou a informação", "quantidade": 0 }],
+  "leituras": { "por_ia": 0, "por_regra": 0 },
+  "precisam_de_pessoa": [
+    {
+      "order_id": "GC0000001",
+      "tipo": "aprovar",
+      "acao": "reembolsar",
+      "acao_rotulo": "Reembolsar o cliente",
+      "motivo": "Frase curta e genérica, sem dado do pedido",
+      "desde_dia": 1
+    }
+  ],
+  "precisam_de_pessoa_total": { "total": 0, "aprovar": 0, "assumir": 0 }
+}
+```
+
+- `precisam_de_pessoa`: os casos que no último dia simulado estão em `aguardando_aprovacao` (`tipo: "aprovar"`) ou `com_pessoa` (`"assumir"`). Os de aprovar vêm primeiro; dentro de cada tipo, pela posição na fila.
+- Parâmetros `pagina` (1) e `por_pagina` (50, até 150) paginam só essa lista. `precisam_de_pessoa_total` conta o conjunto inteiro; o resto da resposta não muda com a página.
+- `acao`: nos de aprovar, o que foi proposto (`reenviar` ou `reembolsar`); nos de assumir, a ação do caso (`cobrar_transportadora`, `confirmar_endereco`, `avisar_cliente` ou `lembrar_pagamento`).
+- `desde_dia`: dia simulado (o mesmo `dia` de `dias`) em que o caso passou a depender de uma pessoa.
+- `dias` vai de 0 a 10.
+- `encerrados_por_motivo`, sempre os cinco códigos: `resolvido`, `reembolsado`, `reenviado`, `nao_pago` e `sem_resposta`. As aprovações não são simuladas, então `reembolsado` e `reenviado` vêm zerados.
+- Quem decide o passo é o código. A IA só diz o que a resposta quer dizer, e a tabela `POLITICA` (`backend/services/casos.py`) dá o passo: reenvio a aprovar só em carga extraviada; reembolso a aprovar só em pedido de cancelamento; o que não está na tabela ou vem com confiança baixa vai para uma pessoa. A exceção que não passa por leitura: transportadora que não responde, com atraso acima de 10 dias úteis, gera proposta de reenvio.
+- `passos_do_agente`, sempre todos: `responder`, `repassar`, `insistir`, `aguardar_entrega`, `propor_aprovacao`, `escalar` e `encerrar`. Inclui os passos dados pela regra quando ninguém responde.
+
+- Os totais por motivo e por passo são os do último dia simulado.
+- "Encerrado" só conta como `resolvido` quando a simulação confirma o efeito; mensagem enviada não é caso resolvido.
+- `leituras` conta quantas respostas simuladas foram interpretadas com a leitura da IA e quantas só por regra (silêncio, prazo vencido ou IA sem leitura).
+
+## `GET /api/briefing`
+
+```json
+{
+  "gerado_em": "2026-01-01T12:00:00Z",
+  "data_referencia": "2026-09-30",
+  "origem_dados": "Arquivos do desafio: uma foto de 30/09/2026, não é tempo real",
+  "qualidade": ["Frase sobre um problema encontrado nos dados, com a quantidade"],
+  "autor": "regra",
+  "numeros": {
+    "risco": {
+      "perda_esperada": 0.0, "atrasados_longos": 0, "atraso_acima_de": 10,
+      "excecoes": 0, "capacidade_dia": 150, "dias_de_fila": 0.0,
+      "gargalos": [{ "titulo": "...", "casos": 0, "total": 0, "valor_em_risco": 0.0 }]
+    },
+    "fazer": { "hoje": 0, "aprovar": 0, "assumir": 0, "atrasos_longos": 0 },
+    "feito": {
+      "mensagens": 0, "acompanhados": 0, "dias": 10, "resolvidos": 0,
+      "com_pessoa": 0, "aguardando_aprovacao": 0
+    }
+  },
+  "gestao": [{ "pergunta": "Destaque", "resposta": "..." }],
+  "operador": [{ "pergunta": "Destaque", "resposta": "..." }]
+}
+```
+
+- A tela se organiza em três blocos, um por chave de `numeros`: o que está em risco, o que há para fazer e o que o agente já fez. `gargalos` traz até 3 causas de processo, por valor em risco.
+- `feito.resolvidos`, `com_pessoa` e `aguardando_aprovacao` vêm da simulação, no último dia. `mensagens` é envio simulado.
+- `gestao` e `operador` têm uma frase de destaque cada.
+- `autor` é `ia` quando as frases foram escritas pelo modelo e conferidas pelo código; senão `regra`. Abrir a página nunca depende do modelo responder.
+- A redação da IA fica em `backend/repositories/gerado_ia/briefing_ia.json`, gerada por script. Ela só entra se cada frase tiver exatamente os números do texto do código e se foi escrita sobre o texto que vale hoje.
+
+## De onde vem a IA
+
+O servidor não chama o modelo. Três scripts em `backend/scripts/` chamam, fora da página (`uv run python -m scripts.<nome>`, dentro de `backend/`):
+
+| Script | O que gera | Onde guarda |
+| --- | --- | --- |
+| `gerar_leituras` | A leitura de cada resposta simulada, só com o texto do catálogo | `backend/repositories/gerado_ia/leituras_ia.json` |
+| `redigir_briefing` | A redação do briefing, só com os totais | `backend/repositories/gerado_ia/briefing_ia.json` |
+| `investigar_lote` | As investigações dos pedidos da lista de hoje, os de aprovar e os de assumir | `investigacoes.json`, na pasta dos dados |
+
+No site publicado, o servidor lê `investigacoes.json` do Vercel Blob e não grava nada lá.
+
+---
+
+# Sexta etapa: regras do que o agente faz sozinho
+
+O que está aqui vale sobre o texto acima quando houver diferença. As regras estão em `backend/regras-do-agente.md`, e o código lê a tabela **Limites** desse arquivo ao iniciar. Reenvios e refações sem aprovação são **simulados**, como os envios, e a tela precisa dizer isso.
+
+## Conceitos
+
+| Termo | Significado |
+| --- | --- |
+| Liberado | Reenvio ou refação que sai sem aprovação. Não ocupa vaga do time e não aparece em `/api/pendencias` |
+| Acompanhado | Caso que o agente conduz: mensagem enviada hoje ou que já esperava resposta. Não ocupa vaga do time; volta se passar a precisar de uma pessoa |
+| Dia do teto | Dia em que o liberado cabe no teto. O dia 1 é hoje (30/09/2026); o 2, o dia útil seguinte |
+| Não enviado | Lembrete de pagamento ou aviso de atraso já entregue que custa mais do que salva. Fica fora do time |
+
+## Códigos de regra
+
+O campo `regra` diz por que um caso depende de uma pessoa. A frase pronta vem em `rotulo` (nos totais) e dentro de `motivo` (nos itens).
+
+| Código | Onde aparece |
+| --- | --- |
+| `cliente_com_varias_excecoes`, `em_analise`, `reembolso`, `acima_do_limite`, `lote_bloqueado`, `so_atraso`, `custa_mais`, `regras_indisponiveis` | Pendências, resumo e acompanhamento |
+| `atraso_longo_sem_valor` | Pendências e resumo |
+| `segundo_reenvio`, `sem_retorno`, `limite_de_mensagens`, `ameaca`, `sem_leitura`, `sem_certeza`, `pede_decisao`, `nao_confere`, `fora_da_politica` | Só acompanhamento |
+
+## `GET /api/health`
+
+`{"status": "ok", "regras": "ok"}`. Sem o arquivo de regras, ou com valor inválido: `{"status": "ok", "regras": "invalidas", "aviso": "Texto para a tela"}`. Nesse caso nada é liberado.
+
+## `GET /api/resumo`
+
+Ganha `automacao`, sobre a fila inteira e não só hoje:
+
+```json
+{
+  "automacao": {
+    "regras_ok": true,
+    "limite_por_acao": 60.0,
+    "teto_por_dia": 5000.0,
+    "liberados": 0,
+    "gasto": 0.0,
+    "recuperavel": 0.0,
+    "por_dia": [{ "dia": 1, "data": "2026-09-30", "quantidade": 0, "gasto": 0.0, "recuperavel": 0.0 }],
+    "enviados_sem_valor": 0,
+    "nao_enviados": 0,
+    "outra_impressora": 0,
+    "precisam_de_pessoa_antes": 0,
+    "precisam_de_pessoa": 0,
+    "dias_de_trabalho_antes": 0.0,
+    "dias_de_trabalho": 0.0,
+    "por_regra": [{ "codigo": "em_analise", "rotulo": "Frase genérica", "quantidade": 0 }]
+  }
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `recuperavel` | Valor recuperável dos liberados. Não é dinheiro a mais: o time também o recuperaria, mais tarde |
+| `precisam_de_pessoa`, `precisam_de_pessoa_antes` | Casos que dependem de uma pessoa logo de saída, com e sem as regras. Não contam o que o agente acompanha |
+| `dias_de_trabalho`, `dias_de_trabalho_antes` | Esses casos ÷ 150 |
+| `enviados_sem_valor` | Mensagens que saem mesmo custando mais do que salvam, ou sem nada a recuperar ainda |
+| `outra_impressora` | Refações, liberadas ou não, que precisam sair de outra impressora |
+| `por_regra` | Divide `precisam_de_pessoa`, da regra com mais casos para a com menos |
+
+`envio_automatico` passa a descrever o dia de hoje com toda a automação:
+
+| Campo | Significado |
+| --- | --- |
+| `liberados_hoje`, `gasto_hoje`, `recuperavel_liberado_hoje` | Novos: o que coube no teto de hoje |
+| `recuperavel_automatico` | Mensagens enviadas + liberados de hoje |
+| `recuperavel_hoje` | `recuperavel_automatico` + os 150 do time |
+| `tratativas_hoje` | Enviados + liberados de hoje + os 150 do time |
+| `dias_de_fila` | O que precisa de pessoa ÷ 150. É o mesmo número de `automacao.dias_de_trabalho` e de `briefing.numeros.risco.dias_de_fila` |
+| `para_pessoa` | O nome ficou, o sentido mudou: quantos já esperavam resposta. O agente acompanha; não vão para o time hoje nem ocupam vaga |
+| `recuperavel_em_espera` | Novo: valor recuperável dos `para_pessoa`, que fica fora da conta com automação |
+| `enviados`, `por_faixa` | Só mensagens, incluindo as que saem sem valor a recuperar |
+
+`hoje`, `faixa_hoje`, `dias_de_fila` (fora de `envio_automatico`) continuam **sem automação** e não mudam com as regras. `aguardando_aprovacao` não conta os liberados.
+
+## `GET /api/liberados` (nova)
+
+O que sai sem aprovação, por dia do teto e, no dia, do que mais recupera para o que menos recupera. Parâmetros: `dia` (opcional, a partir de 1), `pagina` (1) e `por_pagina` (50, até 150). `por_dia` é o mesmo de `resumo.automacao` e não muda com os filtros. Nenhum valor por pedido.
+
+```json
+{
+  "simulado": true,
+  "total": 0, "pagina": 1, "por_pagina": 50,
+  "por_dia": [{ "dia": 1, "data": "2026-09-30", "quantidade": 0, "gasto": 0.0, "recuperavel": 0.0 }],
+  "itens": [
+    {
+      "order_id": "GC0000001",
+      "dia": 1,
+      "data": "2026-09-30",
+      "acao": "reenviar",
+      "acao_rotulo": "Reenviar o pedido",
+      "outra_impressora": false
+    }
+  ]
+}
+```
+
+## `GET /api/acompanhamento/casos` (nova)
+
+O que o agente acompanha sozinho: a aba "Atendido pelo agente de IA". Parâmetros `pagina` (1) e `por_pagina` (50, até 150).
+
+```json
+{
+  "total": 0, "pagina": 1, "por_pagina": 50,
+  "itens": [
+    {
+      "order_id": "GC0000001",
+      "acao": "cobrar_transportadora",
+      "acao_rotulo": "Cobrar a transportadora",
+      "estado": "encerrado",
+      "situacao_rotulo": "Resolvido",
+      "ultimo_passo_rotulo": "Encerrou o caso",
+      "leitura": "ia"
+    }
+  ]
+}
+```
+
+- Entram os casos conduzidos que, no último dia simulado, não dependem de uma pessoa, na ordem da fila. Os que dependem ficam só em `precisam_de_pessoa`. Então `total` = `total_casos` - `precisam_de_pessoa_total.total`.
+- `estado`: `aguardando_resposta`, `aguardando_entrega`, `aguardando_teto` ou `encerrado`.
+- `situacao_rotulo`: "Aguardando resposta", "Aguardando entrega" ou "Aguardando o teto do dia". Nos encerrados, o motivo ("Resolvido", "Reenviado", "Não pago", "Sem resposta"...).
+- `ultimo_passo_rotulo`: o último passo do agente, ou `null` se só houve o envio inicial. Nos encerrados é sempre "Encerrou o caso".
+- `acao`: a ação em que o caso está. É `reenviar` quando o agente está reenviando ou encerrou como reenviado.
+- `leitura`: `ia` se alguma resposta do caso foi interpretada com a leitura da IA; senão `regra`.
+- Com os dados atuais, todos os itens estão `encerrado` no último dia simulado.
+- Não entram os reenvios e refações liberados direto da fila, que estão em `/api/liberados`.
+
+## `GET /api/pendencias`
+
+- Cada item ganha `regra` (código) e `outra_impressora` (booleano). `motivo` passa a incluir a frase da regra.
+- A resposta ganha `por_regra`, no formato de `resumo.automacao.por_regra`, sobre todas as pendências de hoje, sem o filtro `tipo`.
+- Os `assumir` que restam são os atrasos longos sem valor a recuperar. `total` é 150 enquanto houver 150 casos que precisem de pessoa.
+
+## `GET /api/acompanhamento`
+
+| Campo | Significado |
+| --- | --- |
+| `teto_por_dia` | O mesmo teto da fila |
+| `reenvios_sem_aprovacao` | `{"quantidade": 0, "gasto": 0.0}`: reenvios que o agente fez depois de a transportadora dar a carga como extraviada |
+| `dias[].gasto_sem_aprovacao` | Tudo o que saiu sem aprovação no dia, da fila e daqui. Nunca passa do teto |
+| `dias[].aguardando_teto` | Estado novo: reenvio liberado que espera o dia seguinte por não caber no teto |
+| `dias[].voltaram_para_fila` | Casos acompanhados que passaram a precisar de uma pessoa naquele dia. Cada caso volta uma vez só |
+| `dias[].fila_do_time` | Tamanho da fila do time no começo do dia: o que sobrou mais os que voltaram. No dia 0, é `resumo.automacao.precisam_de_pessoa` |
+| `dias[].tratados_pelo_time` | Quantos o time trata no dia, até 150, na mesma ordem da fila: reserva de atrasos longos e depois o maior valor recuperável |
+| `dias[].restam_na_fila` | `fila_do_time` - `tratados_pelo_time`; passa para o dia seguinte |
+| `precisam_de_pessoa[].regra` | Código da regra |
+
+- Carga extraviada: reenvia sozinho se passar nas regras (avaliada como um pedido extraviado); senão, `aguardando_aprovacao`. No máximo um reenvio sem aprovação por pedido. Depois do reenvio, o caso espera a entrega e encerra como `reenviado`, que deixa de vir zerado.
+- `passos_do_agente` ganha `reenviar`.
+- A fila do time por dia é só contagem: o estado do caso não muda quando o time o trata, porque aprovações e decisões não são simuladas. Por isso `aguardando_aprovacao` e `com_pessoa` continuam somando todos os que voltaram, já tratados ou não.
+- O dia 0, a fila e os valores de hoje não dependem da simulação.
+
+## `GET /api/decisoes`
+
+- `aprovacao` passa a ter três grupos que somam o total: `automatica`, `requer_aprovacao` e `liberada_pela_regra`.
+- Cada linha de `por_decisao` ganha `sem_aprovacao`: quantos daquela ação foram liberados. `requer_aprovacao` continua sendo da ação.
+
+## `GET /api/impacto`
+
+- `comparacao.sem_envio`, `hoje_por_tipo`, `curva.nossa_fila`, `curva.ordem_chegada` e os cenários sem envio não mudam.
+- Os campos "com envio" passam a significar **com automação**: as mensagens e os liberados, iguais nas duas ordens. Em `comparacao` e nos cenários, só os liberados de hoje (dia 1); em `curva`, os liberados até o `dia` do ponto. Quem já esperava resposta não entra no valor nem ocupa vaga.
+- O último ponto de `nossa_fila_com_envio` não é mais igual ao de `nossa_fila`: ficam de fora o que não compensa enviar (o que soma) e o valor de quem já esperava resposta (o que tira).
+
+## `GET /api/briefing`
+
+`numeros.feito` ganha `liberados` e `gasto_liberado` (os de hoje). `resolvidos` soma `resolvido` e `reenviado`. **Sai** `com_o_agente_hoje`: seria sempre zero. `numeros.risco.dias_de_fila` é o mesmo de `resumo.envio_automatico.dias_de_fila`.
+
+## `GET /api/premissas`
+
+Ganha, com `fonte: "nossa"`: `limite_por_acao`, `teto_por_dia`, `excecoes_por_cliente`, `lote_bloqueado`, `impressora_com_falha`, `reembolso`, `evidencia`, `em_analise`, `um_reenvio`, `valor_extravio_confirmado`, `sem_compensar` e `volta_para_fila`. Sem regras válidas, no lugar deles vem só `regras_indisponiveis`.
+
+---
+
+# Sétima etapa: o detalhe de um caso
+
+## `GET /api/pendencias/{order_id}`
+
+O que o operador vê ao clicar numa linha de `/api/pendencias`: o caso, as contas, por que ficou com uma pessoa e o que o agente sugere. O formato é o mesmo para `aprovar` e `assumir`; só o rodapé da tela muda (aprovar ou recusar x assumir).
+
+Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, transportadora, UF, datas e `customer_id`), porque o operador precisa deles para decidir. As demais continuam como na quinta etapa. Só abre pedido que está na lista de hoje (`tratar_hoje`, o mesmo conjunto de `/api/pendencias`); qualquer outro responde `404` com `{"detail": "Esse pedido não está na lista de hoje."}`.
+
+```json
+{
+  "order_id": "GC0000001",
+  "tipo": "aprovar",
+  "acao": "reenviar",
+  "acao_rotulo": "Reenviar o pedido",
+  "posicao": 3,
+  "reserva_atraso": false,
+  "outra_impressora": false,
+  "excecao": {
+    "tipo": "extravio", "tipo_rotulo": "Extravio",
+    "status": "aberta", "status_rotulo": "Aberta",
+    "produto": "Caneca de teste", "qtd_itens": 2, "valor": 120.0,
+    "transportadora": "Transportadora Teste", "uf": "SP",
+    "data_prometida": "2026-09-08", "dias_atraso": 15, "entregue": false
+  },
+  "cliente": {
+    "customer_id": "C1", "n_pedidos": 4, "receita_acumulada": 900.0,
+    "alto_valor": false, "receita_alto_valor": 1500.0, "excecoes_abertas": 2
+  },
+  "probabilidades": {
+    "cancelar": 0.4, "cancelar_origem": "premissa",
+    "recompra": 0.28, "recompra_mal_resolvido": 0.14, "recompra_entra_no_risco": true
+  },
+  "risco": {
+    "cancelamento": 0.0, "reenvio": 0.0, "atendimento": 0.0, "recompra": 0.0,
+    "total": 0.0, "valor_recuperavel": 0.0
+  },
+  "por_que_pessoa": {
+    "regra": "cliente_com_varias_excecoes",
+    "rotulo": "O cliente tem várias exceções abertas.",
+    "motivo": "Frase completa, com o lugar na fila",
+    "custo_acao": 0.0, "limite_por_acao": 60.0, "teto_por_dia": 5000.0, "excecoes_por_cliente": 3
+  },
+  "opcoes": [
+    { "acao": "reenviar", "rotulo": "Reenviar o pedido", "custo": 0.0, "valor_recuperavel": 0.0, "escolhida": true },
+    { "acao": "reembolsar", "rotulo": "Reembolsar o cliente", "custo": 0.0, "valor_recuperavel": 0.0, "escolhida": false }
+  ],
+  "outras_excecoes": [
+    {
+      "order_id": "GC0000002", "tipo": "pagamento_pendente", "tipo_rotulo": "Pagamento pendente",
+      "dias_atraso": 4, "valor": 80.0, "acao": "lembrar_pagamento", "acao_rotulo": "Lembrar do pagamento",
+      "na_lista_de_hoje": false
+    }
+  ],
+  "sugestao": {
+    "acao": "reenviar", "acao_rotulo": "Reenviar o pedido",
+    "justificativa": "Frase da regra, ou da IA se ela investigou",
+    "origem": "regra",
+    "revisao_ia": null,
+    "mensagem": null
+  }
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `tipo`, `acao`, `acao_rotulo`, `posicao`, `reserva_atraso`, `outra_impressora` | Os mesmos de `/api/pendencias`. `acao` é sempre a da regra, a que a lista mostra; `posicao` é o lugar na nossa fila |
+| `excecao.dias_atraso` | Dias úteis de atraso contra a data prometida correta (`data_prometida`), até a entrega ou até 30/09/2026 |
+| `excecao.entregue` | `true` se o pedido já chegou: a perda possível e a ação mudam |
+| `cliente.alto_valor` | `receita_acumulada` acima de `receita_alto_valor` (R$ 1.500). Exatamente R$ 1.500 não é alto valor |
+| `cliente.excecoes_abertas` | Exceções abertas do cliente, contando esta e sem os alarmes falsos |
+| `probabilidades.cancelar` | Chance de o cliente cancelar. Em atraso sem entrega, vem da tabela por dias úteis (`cancelar_origem: "tabela_de_atraso"`); em atraso já entregue é 0 (`"entregue"`); nos outros tipos, que a tabela não cobre, é a premissa `chance_desistencia` (`"premissa"`) |
+| `probabilidades.recompra` | Chance de recompra: 70% para alto valor, 28% para os demais |
+| `probabilidades.recompra_mal_resolvido` | `recompra` vezes a queda de 50% se o caso for mal resolvido |
+| `probabilidades.recompra_entra_no_risco` | `false` quando este caso não conta para a recompra (pagamento pendente e atraso no prazo) |
+| `risco` | Os mesmos números do cálculo (`services/risco.py`): `cancelamento`, `reenvio`, `atendimento`, `recompra` e `total`, mais o `valor_recuperavel` da ação decidida. A recompra já vem dividida entre as exceções do cliente |
+| `por_que_pessoa.regra` | O código da regra (ver "Códigos de regra"). `rotulo` é a frase genérica dela; `motivo`, a frase completa que `/api/pendencias` já traz |
+| `por_que_pessoa.custo_acao`, `limite_por_acao`, `teto_por_dia`, `excecoes_por_cliente` | Para explicar a regra: "custa R$ X; o agente faz sozinho até R$ 60". Valem sempre; só explicam o caso quando a regra é `custa_mais`, `acima_do_limite` (a ação precisa caber em `min(limite_por_acao, teto_por_dia)`) ou `cliente_com_varias_excecoes` (`excecoes_abertas` >= `excecoes_por_cliente`) |
+| `opcoes` | Todas as ações possíveis, com custo e valor recuperável do cálculo. `escolhida` marca a de `acao` |
+| `outras_excecoes` | As outras exceções abertas do mesmo cliente, na ordem da fila, só com o que a decisão da regra diz. `na_lista_de_hoje` diz se estão entre os 150 do time |
+| `sugestao.origem` | `regra` quando só a regra decidiu; `ia` quando há investigação vigente do agente. Nesse caso `acao`, `justificativa` e `mensagem` são dele (a `acao` pode diferir da de cima: ver `revisao_ia.concorda`). O valor e o custo da ação sugerida estão em `opcoes` |
+| `sugestao.revisao_ia` | `{"concorda": true, "confianca": "alta"}` ou `null`, como em `/api/pendencias` |
+| `sugestao.mensagem` | `{"destinatario": "cliente", "assunto": "...", "texto": "..."}` pronta para enviar, só quando há investigação vigente; senão `null` |
+
+- Nenhum número vem da IA: custo, valor recuperável, chances e risco saem do cálculo. A IA só escolhe a ação e escreve justificativa e mensagem, depois de conferidas pelo código.
+- A investigação vigente vem do script `investigar_lote`, que passa a investigar toda a lista de hoje (aprovar e assumir). Sem ela, `sugestao.mensagem` é `null`.

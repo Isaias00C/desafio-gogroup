@@ -40,13 +40,13 @@ Depois, um **agente de IA** pode investigar um pedido por vez. Ele consulta os d
 ## 2. Como funciona, do CSV à tela
 
 ```
-3 CSVs ─> dados.py ─> risco.py ─> decisao.py ─> fila.py ─> respostas.py ─> tela
-          limpa e     perda e     escolhe       ordena     monta o JSON
-          recalcula   opções      a ação        e compara
+3 CSVs ─> pedidos.py ─> risco.py ─> decisao.py ─> fila.py ─> respostas.py ─> tela
+          limpa e       perda e     escolhe       ordena     monta o JSON
+          recalcula     opções      a ação        e compara
           prazos
-                                                  │
-                             pedido escolhido ────┴─> agente.py ─> validacao.py
-                             pela pessoa              investiga    confere tudo
+                                                    │
+                               pedido escolhido ────┴─> laco.py ─> validacao.py
+                               pela pessoa              investiga  confere tudo
 ```
 
 - **Backend:** Python com FastAPI. Lê os dados e calcula tudo uma vez, na primeira chamada, e mantém em memória.
@@ -196,7 +196,7 @@ O mesmo pedido e o mesmo cliente, com outros problemas:
 
 ## 5. Valores que nós inventamos
 
-O desafio deu parte dos números. O resto é estimativa nossa, **sem dado que comprove**. Tudo está em `backend/premissas.py` e aparece na aba Impacto, marcado como "nossa" ou "desafio".
+O desafio deu parte dos números. O resto é estimativa nossa, **sem dado que comprove**. Tudo está em `backend/services/premissas.py` e aparece na aba Impacto, marcado como "nossa" ou "desafio".
 
 ### 5.1 Vieram do desafio
 
@@ -239,12 +239,12 @@ Não afetam a conta em reais.
 | --- | --- | --- |
 | 25 investigações por dia | `investigacoes.py` | Proteger a cota grátis do Groq, já que o link é público |
 | 20 segundos entre investigações do mesmo IP | `investigacoes.py` | Evitar abuso |
-| 6 chamadas ao modelo por investigação | `agente.py` | Impedir que o agente rode sem parar |
-| 55 segundos por investigação | `agente.py` | Não deixar a tela esperando |
-| 1 correção permitida | `agente.py` | No segundo erro, a investigação falha |
-| Temperatura 0,3, raciocínio médio, 2.500 tokens | `cliente_groq.py` | Texto mais estável e resposta de tamanho limitado |
-| 60 segundos para reler o Blob | `investigacoes.py` | Dividir resultados entre servidores sem gastar a cota |
-| 900 caracteres no diagnóstico, 1.800 na mensagem | `validacao.py` | Manter os textos curtos |
+| 6 chamadas ao modelo por investigação | `agente/laco.py` | Impedir que o agente rode sem parar |
+| 55 segundos por investigação | `agente/laco.py` | Não deixar a tela esperando |
+| 1 correção permitida | `agente/laco.py` | No segundo erro, a investigação falha |
+| Temperatura 0,3, raciocínio médio, 2.500 tokens | `agente/cliente_groq.py` | Texto mais estável e resposta de tamanho limitado |
+| 60 segundos para reler o Blob | `repositories/investigacoes_json.py` | Dividir resultados entre servidores sem gastar a cota |
+| 900 caracteres no diagnóstico, 1.800 na mensagem | `agente/validacao.py` | Manter os textos curtos |
 
 ### 5.5 Os cenários
 
@@ -507,18 +507,18 @@ Em ordem de importância, com o que responder se alguém perguntar.
 
 | Para mudar | Arquivo |
 | --- | --- |
-| Premissas e cenários | `backend/premissas.py` |
-| Fórmulas e ações possíveis | `backend/risco.py` |
-| Prazos, feriados e data de "hoje" | `backend/prazos.py` |
-| Leitura e limpeza dos dados | `backend/dados.py` |
-| Escolha da ação e quais exigem aprovação | `backend/decisao.py` |
-| Ordem da fila e comparações | `backend/fila.py` |
-| Envio automático: quem sai sozinho e o texto | `backend/envio_automatico.py` |
-| Causas e alertas | `backend/causas.py` |
-| Instruções e limites do agente (suba a `VERSAO`) | `backend/agente.py` |
-| O que o agente pode consultar | `backend/consultas.py` |
-| Conferência das respostas da IA | `backend/validacao.py` e `backend/fatos.py` |
-| Cota, gravação e reuso das investigações | `backend/investigacoes.py` |
+| Premissas e cenários | `backend/services/premissas.py` |
+| Fórmulas e ações possíveis | `backend/services/risco.py` |
+| Prazos, feriados e data de "hoje" | `backend/services/prazos.py` |
+| Leitura e limpeza dos dados | `backend/repositories/armazenamento.py` e `backend/services/pedidos.py` |
+| Escolha da ação e quais exigem aprovação | `backend/services/decisao.py` |
+| Ordem da fila e comparações | `backend/services/fila.py` |
+| Envio automático: quem sai sozinho e o texto | `backend/services/envio_automatico.py` |
+| Causas e alertas | `backend/services/causas.py` |
+| Instruções do agente (suba a `VERSAO`) e limites | `backend/agente/instrucoes.py` e `backend/agente/laco.py` |
+| O que o agente pode consultar | `backend/agente/consultas.py` |
+| Conferência das respostas da IA | `backend/agente/validacao.py` e `backend/agente/fatos.py` |
+| Cota, gravação e reuso das investigações | `backend/services/investigacoes.py` e `backend/repositories/investigacoes_json.py` |
 | Abas da tela | `frontend/src/abas/` |
 
 Ao mudar uma premissa, os números das seções 4, 5, 7 e 8 deste documento ficam desatualizados. A tela se atualiza quando o backend reinicia.
