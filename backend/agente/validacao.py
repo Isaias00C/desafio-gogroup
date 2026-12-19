@@ -9,12 +9,13 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
-import rotulos
-from dados import Pedido
-from decisao import REQUER_APROVACAO, ROTULOS, reais
-from fatos import contradicoes, dias_em_aberto_citados
-from prazos import HOJE
-from risco import Opcao
+from agente.fatos import contradicoes, dias_em_aberto_citados
+from services.decisao import REQUER_APROVACAO, ROTULOS
+from services.pedidos import Pedido
+from services.prazos import HOJE
+from services.risco import Opcao
+from utils import rotulos
+from utils.formato import reais
 
 TEXTOS = {"diagnostico": 900, "justificativa": 900}  # tamanho máximo
 DESTINATARIOS = ("cliente", "transportadora", "cd")

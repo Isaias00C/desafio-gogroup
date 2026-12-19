@@ -9,8 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from dados import Pedido
-from risco import TIPOS_DE_UM_ITEM, Opcao, Risco
+from services.pedidos import Pedido
+from services.risco import TIPOS_DE_UM_ITEM, Opcao, Risco
+from utils.formato import reais
 
 ROTULOS = {
     "encerrar_alarme_falso": "Encerrar alarme falso",
@@ -50,10 +51,6 @@ def decidir_por_regra(pedido: Pedido, risco: Risco, opcoes: list[Opcao]) -> Deci
     """Fica com a opção que mais recupera; no empate, com a primeira."""
     melhor = max(opcoes, key=lambda opcao: opcao.valor_recuperavel)
     return Decisao(melhor.acao, "regra", _justificar(pedido, melhor, opcoes))
-
-
-def reais(valor: float) -> str:
-    return "R$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
 def _dias(quantidade: int) -> str:

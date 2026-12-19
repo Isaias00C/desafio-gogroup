@@ -8,9 +8,9 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-import premissas as fixas
-from dados import Cliente, Pedido
-from premissas import Premissas
+from services import premissas as fixas
+from services.pedidos import Cliente, Pedido
+from services.premissas import Premissas
 
 # Quem não pede reembolso ainda exige o produto, e a empresa paga o reenvio.
 TIPOS_COM_REENVIO = frozenset({
@@ -60,6 +60,19 @@ def alto_valor(cliente: Cliente) -> bool:
     return cliente.receita_acumulada > fixas.RECEITA_ALTO_VALOR
 
 
+def chance_de_recompra(cliente: Cliente) -> float:
+    return fixas.RECOMPRA_ALTO_VALOR if alto_valor(cliente) else fixas.RECOMPRA_DEMAIS
+
+
+def chance_de_desistir(pedido: Pedido, p: Premissas) -> tuple[float, str]:
+    """A chance de o cliente cancelar e de onde ela vem: a tabela de atraso só vale para atraso."""
+    if pedido.tipo not in TIPOS_DE_ATRASO:
+        return p.chance_desistencia, "premissa"
+    if pedido.entregue:
+        return 0.0, "entregue"
+    return chance_cancelar_por_atraso(pedido.dias_atraso), "tabela_de_atraso"
+
+
 def valor_afetado(pedido: Pedido) -> float:
     """Parte do valor atingida pelo problema: um item ou o pedido inteiro."""
     if pedido.tipo in TIPOS_DE_UM_ITEM:
@@ -91,7 +104,7 @@ def perda_de_recompra(pedido: Pedido, excecoes_do_cliente: int, p: Premissas) ->
     if not afeta_recompra(pedido):
         return 0.0
     cliente = pedido.cliente
-    chance = fixas.RECOMPRA_ALTO_VALOR if alto_valor(cliente) else fixas.RECOMPRA_DEMAIS
+    chance = chance_de_recompra(cliente)
     ticket = cliente.receita_acumulada / max(1, cliente.n_pedidos)
     valor = margem(ticket, pedido.frete) * p.recompras_por_cliente
     return chance * fixas.QUEDA_RECOMPRA * valor / max(1, excecoes_do_cliente)
@@ -103,10 +116,7 @@ def calcular_risco(pedido: Pedido, excecoes_do_cliente: int, p: Premissas) -> Ri
         perda = p.chance_desistencia * margem(pedido.valor, pedido.frete)
         return Risco(cancelamento=round(perda, 2))
 
-    if pedido.tipo in TIPOS_DE_ATRASO:
-        desiste = 0.0 if pedido.entregue else chance_cancelar_por_atraso(pedido.dias_atraso)
-    else:
-        desiste = p.chance_desistencia
+    desiste, _ = chance_de_desistir(pedido, p)
     recebe_reenvio = 1 - desiste if pedido.tipo in TIPOS_COM_REENVIO else 0.0
 
     return Risco(

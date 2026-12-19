@@ -1,7 +1,6 @@
 import io
 import json
 import os
-import threading
 import urllib.error
 from types import SimpleNamespace
 
@@ -9,20 +8,22 @@ import pytest
 from fastapi.testclient import TestClient
 from vercel.blob import BlobNotFoundError, BlobServiceNotAvailable
 
-import agente
-import armazenamento
-import cliente_groq
-import investigacoes
-from ambiente import carregar_env
-from cliente_groq import ChamadaInvalida, FalhaDoGroq, LimiteAtingido
-from consultas import CONSULTAS, Operacao
-from dados import Rota
-from fila import montar_fila
-from investigacoes import ARQUIVO, Investigacoes
+from agente import cliente_groq, ferramentas, laco, ritmo
+from agente.cliente_groq import ChamadaInvalida, FalhaDoGroq, LimiteAtingido
+from agente.consultas import CONSULTAS
+from agente.laco import RespostaInvalida
 from main import app, obter_investigacoes, obter_operacao
+from repositories import armazenamento
+from repositories.investigacoes_json import ARQUIVO
+from scripts.investigar_lote import investigar_lote, pendentes
+from services.fila import montar_fila
+from services.investigacoes import Investigacoes
+from services.operacao import Operacao
+from services.pedidos import Rota
+from utils.ambiente import carregar_env
 
 client = TestClient(app)
-ROTA = "/api/excecoes/GC0000001/investigar"
+pytestmark = pytest.mark.usefixtures("sem_liberacao")
 
 
 def chamada(nome, **argumentos):
@@ -75,42 +76,38 @@ def operacao(criar_pedido):
     ]
     rotas = {("Transportadora Teste", "SP"): Rota(3, 10.0), ("Outra", "SP"): Rota(4, 12.0)}
     dados = Operacao(tuple(montar_fila(pedidos)), rotas)
-    guardadas = Investigacoes()
     app.dependency_overrides[obter_operacao] = lambda: dados
-    app.dependency_overrides[obter_investigacoes] = lambda: guardadas
+    app.dependency_overrides[obter_investigacoes] = Investigacoes
     yield dados
     app.dependency_overrides.clear()
 
 
-@pytest.fixture
-def groq(monkeypatch):
-    def preparar(*respostas):
-        simulado = GroqSimulado(*respostas)
-        monkeypatch.setattr(cliente_groq, "conversar", simulado)
-        return simulado
-
-    return preparar
+def investigar(operacao, *respostas, guardadas=None):
+    """Investiga o extraviado com um modelo simulado. Devolve o resultado e o que o modelo recebeu."""
+    simulado = GroqSimulado(*respostas)
+    guardada = (guardadas or Investigacoes()).investigar(operacao.excecoes[0], operacao, simulado)
+    return guardada, simulado
 
 
-def test_investiga_discorda_da_regra_e_usa_o_valor_do_calculo(operacao, groq):
-    simulado = groq(CONSULTA, decisao(custo=1, valor_recuperavel=9999))
+def revisao_na_api():
+    [item] = client.get("/api/pendencias", params={"tipo": "aprovar"}).json()["itens"]
+    return item["revisao_ia"]
 
-    corpo = client.post(ROTA).json()
 
-    assert (corpo["decisao"], corpo["decisao_regra"]) == ("reembolsar", "reenviar")
-    assert corpo["concorda_com_regra"] is False
-    assert (corpo["custo"], corpo["valor_recuperavel"]) == (100.0, -37.09)
-    assert (corpo["origem"], corpo["do_cache"], corpo["requer_aprovacao"]) == ("ia", False, True)
-    assert [p["ferramenta"] for p in corpo["passos"]] == [
+def test_investiga_e_discorda_da_regra(operacao):
+    guardada, simulado = investigar(operacao, CONSULTA, decisao(custo=1, valor_recuperavel=9999))
+
+    assert (guardada["decisao"], operacao.excecoes[0].decisao.acao) == ("reembolsar", "reenviar")
+    assert [p["ferramenta"] for p in guardada["passos"]] == [
         "consultar_pedido", "consultar_cliente", "avaliar_opcoes", "registrar_decisao",
     ]
     assert len(simulado.recebidas) == 2
+    assert revisao_na_api() == {"concorda": False, "confianca": "media"}
 
 
-def test_nao_envia_customer_id_nem_a_decisao_da_regra(operacao, groq):
-    simulado = groq(chamada("consultar_dados", consultas=list(CONSULTAS)), decisao())
+def test_nao_envia_customer_id_nem_a_decisao_da_regra(operacao):
+    _, simulado = investigar(operacao, chamada("consultar_dados", consultas=list(CONSULTAS)), decisao())
 
-    assert client.post(ROTA).status_code == 200
     enviado = json.dumps(simulado.recebidas, ensure_ascii=False)
     assert "SEGREDO" not in enviado
     assert "customer_id" not in enviado
@@ -118,76 +115,49 @@ def test_nao_envia_customer_id_nem_a_decisao_da_regra(operacao, groq):
     assert "chave-de-teste" not in enviado
 
 
-def test_aparece_na_lista_e_nas_decisoes_mas_nao_no_resumo(operacao, groq):
-    groq(CONSULTA, decisao())
+def test_aparece_nas_decisoes_com_o_valor_do_calculo_mas_nao_no_resumo(operacao):
     resumo, impacto = client.get("/api/resumo").json(), client.get("/api/impacto").json()
-    client.post(ROTA)
+    investigar(operacao, CONSULTA, decisao(custo=1, valor_recuperavel=9999))
 
-    item = client.get("/api/excecoes", params={"decisao": "reembolsar"}).json()["itens"][0]
-    assert (item["order_id"], item["origem"], item["posicao"]) == ("GC0000001", "ia", 1)
-    assert (item["custo_acao"], item["valor_recuperavel"]) == (100.0, -37.09)
-    assert client.get("/api/decisoes").json()["origem"] == {"regra": 1, "ia": 1}
-    detalhe = client.get("/api/excecoes/GC0000001").json()
-    assert detalhe["origem"] == "ia"
-    assert detalhe["investigacao"]["do_cache"] is True
-    assert detalhe["investigacao"]["concorda_com_regra"] is False
+    corpo = client.get("/api/decisoes").json()
+
+    assert corpo["origem"] == {"regra": 1, "ia": 1}
+    reembolso = next(d for d in corpo["por_decisao"] if d["codigo"] == "reembolsar")
+    assert (reembolso["quantidade"], reembolso["valor_recuperavel"]) == (1, -37.09)
     assert client.get("/api/resumo").json() == resumo
     assert client.get("/api/impacto").json() == impacto
 
 
-def test_segunda_vez_vem_do_cache_mesmo_depois_de_reiniciar(operacao, groq, tmp_path):
-    simulado = groq(CONSULTA, decisao())
-    primeira = client.post(ROTA).json()
-    reiniciado = Investigacoes()
-    app.dependency_overrides[obter_investigacoes] = lambda: reiniciado
+def test_fica_guardada_em_arquivo_local(operacao, tmp_path):
+    investigar(operacao, CONSULTA, decisao())
 
-    segunda = client.post(ROTA).json()
-
-    assert segunda == {**primeira, "do_cache": True}
-    assert len(simulado.recebidas) == 2
+    assert Investigacoes().obter(operacao.excecoes[0])["decisao"] == "reembolsar"
     gravado = (tmp_path / ARQUIVO).read_text(encoding="utf-8")
-    assert "SEGREDO" not in gravado
-    assert "chave-de-teste" not in gravado
+    assert "SEGREDO" not in gravado and "chave-de-teste" not in gravado
 
 
-def test_mudanca_na_conta_descarta_o_que_foi_guardado(operacao, groq, criar_pedido):
-    groq(CONSULTA, decisao())
-    client.post(ROTA)
-    mudou = Operacao(tuple(montar_fila([criar_pedido(order_id="GC0000001", valor=120.0)])), operacao.rotas)
-    app.dependency_overrides[obter_operacao] = lambda: mudou
+def test_mudanca_na_conta_descarta_o_que_foi_guardado(operacao, criar_pedido):
+    investigar(operacao, CONSULTA, decisao())
+    [mudou] = montar_fila([criar_pedido(order_id="GC0000001", valor=120.0)])
 
-    detalhe = client.get("/api/excecoes/GC0000001").json()
-
-    assert (detalhe["origem"], detalhe["investigacao"]) == ("regra", None)
+    assert Investigacoes().revisao(mudou) is None
 
 
-def test_versao_antiga_do_agente_descarta_o_que_foi_guardado(operacao, groq, tmp_path):
-    groq(CONSULTA, decisao())
-    client.post(ROTA)
+def test_versao_antiga_do_agente_descarta_o_que_foi_guardado(operacao, tmp_path):
+    investigar(operacao, CONSULTA, decisao())
     arquivo = tmp_path / ARQUIVO
     antigo = json.loads(arquivo.read_text(encoding="utf-8"))
     del antigo["investigacoes"]["GC0000001"]["versao"]
     arquivo.write_text(json.dumps(antigo), encoding="utf-8")
-    reiniciado = Investigacoes()
-    app.dependency_overrides[obter_investigacoes] = lambda: reiniciado
 
-    assert client.get("/api/excecoes/GC0000001").json()["investigacao"] is None
+    assert revisao_na_api() is None
 
 
-def test_contradicao_com_os_fatos_pede_nova_tentativa(operacao, groq):
-    simulado = groq(CONSULTA, decisao(diagnostico="O pedido já foi entregue."), decisao())
+def test_contradicao_com_os_fatos_pede_nova_tentativa(operacao):
+    _, simulado = investigar(operacao, CONSULTA, decisao(diagnostico="O pedido já foi entregue."), decisao())
 
-    assert client.post(ROTA).status_code == 200
     assert "NÃO FOI ENTREGUE" in simulado.recebidas[0][0][1]["content"]
     assert "contradiz os dados" in simulado.recebidas[-1][0][-1]["content"]
-
-
-def test_sem_permissao_para_gravar_fica_em_memoria(operacao, groq, monkeypatch, tmp_path):
-    monkeypatch.setenv("INVESTIGACOES_DIR", str(tmp_path / "nao_existe"))
-    groq(CONSULTA, decisao())
-
-    assert client.post(ROTA).status_code == 200
-    assert client.post(ROTA).json()["do_cache"] is True
 
 
 @pytest.mark.parametrize(
@@ -201,119 +171,83 @@ def test_sem_permissao_para_gravar_fica_em_memoria(operacao, groq, monkeypatch, 
         {"choices": [{"message": {"content": "Eu reenviaria."}}]},
     ],
 )
-def test_resposta_ruim_tem_uma_segunda_chance_e_depois_vira_502(operacao, groq, ruim, monkeypatch):
-    monkeypatch.setenv("IA_INTERVALO_SEGUNDOS", "0")
-    groq(CONSULTA, ruim, ruim)
-    resposta = client.post(ROTA)
-    assert resposta.status_code == 502
-    assert "decisão válida" in resposta.json()["detail"]
-    assert client.get("/api/excecoes/GC0000001").json()["investigacao"] is None
+def test_resposta_ruim_tem_uma_segunda_chance(operacao, ruim):
+    with pytest.raises(RespostaInvalida):
+        investigar(operacao, CONSULTA, ruim, ruim)
+    assert Investigacoes().obter(operacao.excecoes[0]) is None
 
-    groq(CONSULTA, ruim, decisao())
-    assert client.post(ROTA).status_code == 200
+    assert investigar(operacao, CONSULTA, ruim, decisao())[0]["decisao"] == "reembolsar"
 
 
-def test_o_motivo_da_recusa_volta_para_o_modelo(operacao, groq):
-    simulado = groq(CONSULTA, decisao(decisao="lembrar_pagamento"), decisao())
-    client.post(ROTA)
+def test_o_motivo_da_recusa_volta_para_o_modelo(operacao):
+    _, simulado = investigar(operacao, CONSULTA, decisao(decisao="lembrar_pagamento"), decisao())
 
     ultima = simulado.recebidas[-1][0][-1]
     assert ultima["role"] == "tool"
     assert "reembolsar" in ultima["content"]
 
 
-def test_nao_decide_sem_consultar(operacao, groq):
-    groq(decisao(), CONSULTA, decisao())
-    assert client.post(ROTA).status_code == 200
+def test_nao_decide_sem_consultar(operacao):
+    assert investigar(operacao, decisao(), CONSULTA, decisao())[0]["decisao"] == "reembolsar"
 
 
-def test_para_no_limite_de_passos(operacao, groq):
-    simulado = groq(*[CONSULTA] * 20)
+def test_para_no_limite_de_passos(operacao):
+    simulado = GroqSimulado(*[CONSULTA] * 20)
 
-    assert client.post(ROTA).status_code == 502
-    assert len(simulado.recebidas) == agente.MAXIMO_DE_CHAMADAS
-    assert simulado.recebidas[-1][1] == agente.SO_REGISTRAR
+    with pytest.raises(RespostaInvalida):
+        Investigacoes().investigar(operacao.excecoes[0], operacao, simulado)
 
-
-def test_falha_do_groq_vira_502_e_sem_chave_vira_503(operacao, groq, monkeypatch):
-    groq(FalhaDoGroq())
-    assert client.post(ROTA).status_code == 502
-
-    monkeypatch.delenv("GROQ_API_KEY")
-    resposta = client.post(ROTA)
-    assert resposta.status_code == 503
-    assert "GROQ_API_KEY" in resposta.json()["detail"]
+    assert len(simulado.recebidas) == laco.MAXIMO_DE_CHAMADAS
+    assert simulado.recebidas[-1][1] == ferramentas.SO_REGISTRAR
 
 
-def test_pedido_inexistente(operacao, groq):
-    groq()
-    assert client.post("/api/excecoes/NADA/investigar").status_code == 404
-
-
-def test_espera_curta_do_groq_e_respeitada(operacao, groq, monkeypatch):
+def test_espera_curta_do_groq_e_respeitada(operacao, monkeypatch):
     esperas = []
-    monkeypatch.setattr(agente.time, "sleep", esperas.append)
-    groq(CONSULTA, LimiteAtingido(5), decisao())
+    monkeypatch.setattr(laco.time, "sleep", esperas.append)
 
-    assert client.post(ROTA).status_code == 200
+    investigar(operacao, CONSULTA, LimiteAtingido(5), decisao())
+
     assert esperas == [5]
 
 
-def test_espera_longa_do_groq_vira_429_e_bloqueia_novas_chamadas(operacao, groq, monkeypatch):
-    monkeypatch.setenv("IA_INTERVALO_SEGUNDOS", "0")
-    simulado = groq(LimiteAtingido(300))
-
-    resposta = client.post(ROTA)
-    assert (resposta.status_code, resposta.headers["retry-after"]) == (429, "300")
-    assert client.post("/api/excecoes/GC0000002/investigar").status_code == 429
-    assert len(simulado.recebidas) == 1
-
-
-def test_intervalo_por_ip_e_teto_diario(operacao, groq, monkeypatch):
-    groq(CONSULTA, decisao())
-    client.post(ROTA)
-    outro = "/api/excecoes/GC0000002/investigar"
-
-    resposta = client.post(outro)
-    assert resposta.status_code == 429
-    assert 0 < int(resposta.headers["retry-after"]) <= investigacoes.INTERVALO_SEGUNDOS + 1
-
-    monkeypatch.setenv("IA_INTERVALO_SEGUNDOS", "0")
-    monkeypatch.setenv("IA_LIMITE_DIARIO", "1")
-    assert "limite de investigações de hoje" in client.post(outro).json()["detail"]
-    assert client.post(ROTA).json()["do_cache"] is True  # o cache não gasta o limite
-
-
-def test_investigacoes_simultaneas_do_mesmo_pedido_fazem_uma_so(operacao, monkeypatch):
-    simulado = GroqSimulado(CONSULTA, decisao())
-    comecou, liberar = threading.Event(), threading.Event()
-
-    def lento(*args):
-        comecou.set()
-        assert liberar.wait(5)
-        return simulado(*args)
-
-    monkeypatch.setattr(cliente_groq, "conversar", lento)
+def test_lote_respeita_o_maximo_e_pula_o_que_ja_foi_feito(operacao, monkeypatch, capsys):
+    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(CONSULTA, decisao()))
     guardadas = Investigacoes()
-    excecao = operacao.excecoes[0]
-    respostas = []
+    assert [e.pedido.order_id for e in pendentes(operacao, guardadas)] == ["GC0000001"]  # só o que pede aprovação
 
-    def investigar(ip):
-        respostas.append(guardadas.investigar(excecao, operacao, ip))
+    assert investigar_lote(operacao, guardadas, ritmo.Ritmo(6), maximo=0) == 0
+    assert investigar_lote(operacao, guardadas, ritmo.Ritmo(6), maximo=10) == 1
+    assert pendentes(operacao, guardadas) == []
+    assert "discorda" in capsys.readouterr().out
 
-    primeira = threading.Thread(target=investigar, args=("a",))
-    primeira.start()
-    assert comecou.wait(5)
-    segunda = threading.Thread(target=investigar, args=("b",))
-    segunda.start()
-    segunda.join(0.2)
-    assert segunda.is_alive()
-    liberar.set()
-    primeira.join(5)
-    segunda.join(5)
 
-    assert sorted(r["do_cache"] for r in respostas) == [False, True]
-    assert len(simulado.recebidas) == 2
+def test_lote_para_quando_o_groq_falha_ou_a_cota_acaba(operacao, monkeypatch):
+    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(FalhaDoGroq()))
+    assert investigar_lote(operacao, Investigacoes(), ritmo.Ritmo(6), maximo=10) == 0
+
+    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(CONSULTA))
+    assert investigar_lote(operacao, Investigacoes(), ritmo.Ritmo(1), maximo=10) == 0
+
+
+def test_ritmo_espera_o_limite_por_minuto_e_conta_o_gasto(monkeypatch):
+    relogio, esperas = [0.0], []
+
+    def dormir(segundos):
+        esperas.append(segundos)
+        relogio[0] += segundos
+
+    monkeypatch.setattr(ritmo, "time", SimpleNamespace(monotonic=lambda: relogio[0], sleep=dormir))
+    grande = {"usage": {"prompt_tokens": 6000, "completion_tokens": 1500, "total_tokens": 7500}}
+    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(LimiteAtingido(7), grande, grande))
+    compassado = ritmo.Ritmo(3)
+
+    compassado([], [], "required", 60)
+    compassado([], [], "required", 60)
+
+    assert esperas == [7, 60]
+    assert (compassado.chamadas, compassado.tokens_de_entrada, compassado.tokens_de_saida) == (3, 12000, 3000)
+    with pytest.raises(ritmo.CotaDoScript):
+        compassado([], [], "required", 60)
 
 
 @pytest.mark.parametrize(
@@ -353,75 +287,51 @@ def test_env_nao_sobrescreve_o_ambiente(monkeypatch, tmp_path):
 
 
 class BlobFalso:
-    """Um arquivo em comum entre servidores. O cache, como no Vercel, pode estar atrasado."""
+    """O site publicado só lê o Blob."""
 
     def __init__(self):
-        self.arquivo = self.no_cache = None
+        self.arquivo = None
         self.fora_do_ar = False
-        self.leituras = self.gravacoes = 0
+        self.leituras = 0
 
     def get_blob(self, nome, access):
-        assert access == "private" and ARQUIVO in nome
+        assert (nome, access) == (ARQUIVO, "private")
         self.leituras += 1
         if self.fora_do_ar:
             raise BlobServiceNotAvailable()
-        conteudo = self.arquivo if nome == SEM_CACHE else self.no_cache
-        if conteudo is None:
+        if self.arquivo is None:
             raise BlobNotFoundError()
-        return SimpleNamespace(body=conteudo)
+        return SimpleNamespace(body=self.arquivo)
 
-    def put_blob(self, nome, conteudo, access, content_type, allow_overwrite):
-        assert (nome, access, allow_overwrite) == (ARQUIVO, "private", True)
-        self.gravacoes += 1
-        self.arquivo = conteudo
-
-
-SEM_CACHE = "https://lojateste.private.blob.vercel-storage.com/investigacoes.json?cache=0"
+    def put_blob(self, *_args, **_kwargs):
+        raise AssertionError("Nada pode ser gravado no Blob")
 
 
 @pytest.fixture
 def blob(monkeypatch):
     falso = BlobFalso()
     monkeypatch.setenv("BLOB_STORE_ID", "store_LojaTeste")
-    monkeypatch.setenv("IA_INTERVALO_SEGUNDOS", "0")
     monkeypatch.setattr(armazenamento, "blob", falso)
     return falso
 
 
-def outro_servidor():
+def test_no_site_publicado_le_o_blob_sem_gravar_e_sem_ler_a_cada_chamada(operacao, blob, monkeypatch, tmp_path):
+    monkeypatch.delenv("BLOB_STORE_ID")
+    investigar(operacao, CONSULTA, decisao())
+    blob.arquivo = (tmp_path / ARQUIVO).read_bytes()
+    monkeypatch.setenv("BLOB_STORE_ID", "store_LojaTeste")
     guardadas = Investigacoes()
     app.dependency_overrides[obter_investigacoes] = lambda: guardadas
 
+    for _ in range(3):
+        assert revisao_na_api() == {"concorda": False, "confianca": "media"}
 
-def test_blob_guarda_investigacoes_e_contagem_entre_servidores(operacao, groq, blob, monkeypatch, tmp_path):
-    monkeypatch.setenv("IA_LIMITE_DIARIO", "1")
-    groq(CONSULTA, decisao())
-    assert client.post(ROTA).status_code == 200
-    assert not (tmp_path / ARQUIVO).exists()
-
-    outro_servidor()  # e o cache ainda não viu a gravação
-    resposta = client.post("/api/excecoes/GC0000002/investigar")
-    assert resposta.status_code == 429
-    assert "limite de investigações de hoje" in resposta.json()["detail"]
-
-    blob.no_cache = blob.arquivo
-    outro_servidor()
-    assert client.post(ROTA).json()["do_cache"] is True
+    assert blob.leituras == 1
 
 
-def test_blob_nao_e_lido_a_cada_chamada_nem_por_cliques_recusados(operacao, groq, blob, monkeypatch):
-    monkeypatch.setenv("IA_LIMITE_DIARIO", "0")
-    for _ in range(5):
-        client.get("/api/excecoes")
-        assert client.post(ROTA).status_code == 429
+@pytest.mark.parametrize("problema", ["sem arquivo", "fora do ar", "ilegivel"])
+def test_blob_com_problema_nao_derruba_a_pagina(operacao, blob, problema):
+    blob.fora_do_ar = problema == "fora do ar"
+    blob.arquivo = b"{" if problema == "ilegivel" else None
 
-    assert (blob.leituras, blob.gravacoes) == (1, 0)
-
-
-def test_blob_fora_do_ar_nao_derruba_nem_apaga_o_que_estava_la(operacao, groq, blob):
-    blob.fora_do_ar = True
-    groq(CONSULTA, decisao())
-
-    assert client.post(ROTA).status_code == 200
-    assert client.post(ROTA).json()["do_cache"] is True
-    assert blob.gravacoes == 0
+    assert revisao_na_api() is None

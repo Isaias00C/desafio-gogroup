@@ -1,0 +1,11 @@
+{
+ "entrada": "562acd1212b17165",
+ "modelo": "openai/gpt-oss-120b",
+ "gerado_em": "2026-12-18T15:53:19Z",
+ "gestao": [
+  "136 ações aguardam aprovação hoje. O maior risco está em Carga Norte, R$ 10.373,77."
+ ],
+ "operador": [
+  "Siga a ordem da lista. Os 28 primeiros são atrasos longos; os demais são por maior valor recuperável."
+ ]
+}

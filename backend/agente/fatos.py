@@ -7,9 +7,9 @@ comuns de errar, não todas as possíveis.
 
 import re
 
-from dados import Pedido
-from prazos import HOJE
-from risco import alto_valor
+from services.pedidos import Pedido
+from services.prazos import HOJE
+from services.risco import alto_valor
 
 _DIA = r"(\d{1,2}/\d{1,2}(?:/\d{4})?)"
 

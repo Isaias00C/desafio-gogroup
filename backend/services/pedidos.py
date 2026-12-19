@@ -1,14 +1,13 @@
-"""Leitura dos arquivos do desafio. Nenhum cálculo de risco mora aqui."""
+"""Os pedidos dos arquivos do desafio, limpos e com o prazo correto. Nenhum cálculo de risco mora aqui."""
 
-import csv
-import io
+from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-import armazenamento
-from prazos import data_prometida, dias_uteis_de_atraso
+from repositories import armazenamento
+from services.prazos import data_prometida, dias_uteis_de_atraso
 
 # Do menos para o mais avançado. Nas linhas repetidas só o status muda, e a ordem no
 # arquivo não indica qual é a mais nova. Vale o status mais avançado.
@@ -64,6 +63,7 @@ class Pedido:
     prometida_sistema: date
     prometida_correta: date
     dias_atraso: int
+    linhas_no_arquivo: int = 1  # mais de uma quando o pedido vem repetido
 
     @property
     def entregue(self) -> bool:
@@ -97,26 +97,26 @@ def carregar(pasta: Path | None = None) -> tuple[list[Pedido], Rotas]:
                 float(linha["receita_acumulada"]),
                 int(linha["n_contatos_atendimento"]),
             )
-            for linha in _ler("clientes.csv", pasta)
+            for linha in armazenamento.ler_csv("clientes.csv", pasta)
         }
         rotas = {
             (linha["transportadora"], linha["uf_atendida"]): Rota(
                 int(linha["sla_contratado_dias_uteis"]),
                 float(linha["custo_medio_frete"]),
             )
-            for linha in _ler("transportadoras.csv", pasta)
+            for linha in armazenamento.ler_csv("transportadoras.csv", pasta)
         }
-        linhas = remover_repetidas(_ler("pedidos_excecao.csv", pasta))
-        return [_montar_pedido(linha, clientes, rotas) for linha in linhas], rotas
+        brutas = armazenamento.ler_csv("pedidos_excecao.csv", pasta)
+        repeticoes = Counter(linha["order_id"] for linha in brutas)
+        pedidos = [
+            replace(_montar_pedido(linha, clientes, rotas), linhas_no_arquivo=repeticoes[linha["order_id"]])
+            for linha in remover_repetidas(brutas)
+        ]
+        return pedidos, rotas
     except armazenamento.ArquivoIndisponivel as erro:
         raise DadosIndisponiveis(str(erro)) from erro
     except (KeyError, ValueError) as erro:
         raise DadosIndisponiveis("Os arquivos de dados estão incompletos ou fora do formato.") from erro
-
-
-def _ler(nome: str, pasta: Path | None) -> list[dict[str, str]]:
-    texto = armazenamento.ler(nome, pasta).decode("utf-8-sig")
-    return list(csv.DictReader(io.StringIO(texto, newline="")))
 
 
 def _montar_pedido(linha: dict[str, str], clientes: dict[str, Cliente], rotas: Rotas) -> Pedido:

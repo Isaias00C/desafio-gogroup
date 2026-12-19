@@ -2,9 +2,9 @@ from datetime import date
 
 import pytest
 
-from dados import Cliente
-from premissas import Premissas
-from risco import (
+from services.pedidos import Cliente
+from services.premissas import Premissas
+from services.risco import (
     acoes_possiveis,
     avaliar_acao,
     calcular_risco,

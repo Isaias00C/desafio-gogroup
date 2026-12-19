@@ -1,5 +1,7 @@
 """Onde ficam os arquivos: uma pasta na máquina local, o Vercel Blob no site publicado."""
 
+import csv
+import io
 import logging
 import os
 from pathlib import Path
@@ -8,7 +10,7 @@ import httpx2
 from vercel.blob import BlobError, BlobNotFoundError
 from vercel.blob import sync as blob
 
-PASTA_BACKEND = Path(__file__).resolve().parent
+PASTA_BACKEND = Path(__file__).resolve().parents[1]
 PASTA_PADRAO = "../dados"
 
 registro = logging.getLogger(__name__)
@@ -39,6 +41,11 @@ def ler(nome: str, pasta: Path | None = None) -> bytes:
         ) from erro
 
 
+def ler_csv(nome: str, pasta: Path | None = None) -> list[dict[str, str]]:
+    texto = ler(nome, pasta).decode("utf-8-sig")
+    return list(csv.DictReader(io.StringIO(texto, newline="")))
+
+
 def _do_blob(nome: str) -> bytes:
     try:
         return blob.get_blob(nome, access="private").body
@@ -49,32 +56,11 @@ def _do_blob(nome: str) -> bytes:
         ) from erro
 
 
-def ler_do_blob(nome: str, atual: bool = False) -> bytes | None:
-    """Arquivo que o próprio site grava. None quando ele ainda não existe.
-
-    Depois de uma gravação, o cache pode devolver a versão antiga por até 60 segundos.
-    Com atual=True a leitura não passa por ele.
-    """
+def ler_do_blob(nome: str) -> bytes | None:
+    """Arquivo que pode não existir ainda. None quando não existe."""
     try:
-        return blob.get_blob(_sem_cache(nome) if atual else nome, access="private").body
+        return blob.get_blob(nome, access="private").body
     except BlobNotFoundError:
         return None
     except (BlobError, httpx2.HTTPError) as erro:
         raise ArquivoIndisponivel(f"Não foi possível ler {nome} no Vercel Blob.") from erro
-
-
-def gravar_no_blob(nome: str, conteudo: bytes) -> None:
-    try:
-        blob.put_blob(
-            nome, conteudo, access="private", content_type="application/json", allow_overwrite=True
-        )
-    except (BlobError, httpx2.HTTPError) as erro:
-        raise ArquivoIndisponivel(f"Não foi possível gravar {nome} no Vercel Blob.") from erro
-
-
-def _sem_cache(nome: str) -> str:
-    """O SDK de Python não tem essa opção. O de JavaScript (useCache: false) usa este parâmetro."""
-    loja = os.environ.get("BLOB_STORE_ID", "").strip().removeprefix("store_")
-    if not loja:  # vercel_blob_rw_<loja>_<segredo>
-        loja = os.environ.get("BLOB_READ_WRITE_TOKEN", "").removeprefix("vercel_blob_rw_").partition("_")[0]
-    return f"https://{loja.lower()}.private.blob.vercel-storage.com/{nome}?cache=0"

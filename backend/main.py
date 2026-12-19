@@ -1,4 +1,3 @@
-import os
 import threading
 from functools import lru_cache
 from typing import Annotated, Literal
@@ -6,27 +5,25 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-import premissas
-import respostas
-from ambiente import carregar_env
-from causas import analisar_causas
-from consultas import Operacao, encontrar
-from dados import DadosIndisponiveis, carregar
-from fila import Excecao, montar_fila
-from investigacoes import Investigacoes, Recusada, responder
+from repositories import briefing_json
+from services import briefing, premissas, respostas, simulacao
+from services.causas import analisar_causas
+from services.fila import Excecao, montar_fila
+from services.investigacoes import Investigacoes
+from services.leituras import carregar_leituras
+from services.operacao import Operacao
+from services.pedidos import DadosIndisponiveis, carregar
+from services.regras import carregar_regras
+from utils.ambiente import carregar_env
 
 carregar_env()
 
+# As rotas só devolvem totais e, por pedido, o código e o que foi decidido. A exceção é o detalhe de
+# um caso da lista de hoje (/api/pendencias/{order_id}), que mostra o pedido ao operador.
 app = FastAPI(title="Desafio Gogroup: Operações")
 
 
 _trava_dos_dados = threading.Lock()
-
-
-def obter_operacao() -> Operacao:
-    """Uma leitura só, mesmo quando a tela faz várias chamadas ao abrir."""
-    with _trava_dos_dados:
-        return calcular_operacao()
 
 
 @lru_cache(maxsize=1)
@@ -36,13 +33,32 @@ def calcular_operacao() -> Operacao:
     return Operacao(tuple(montar_fila(pedidos)), rotas)
 
 
+def obter_operacao() -> Operacao:
+    """Uma leitura só, mesmo quando a tela faz várias chamadas ao abrir."""
+    with _trava_dos_dados:
+        return calcular_operacao()
+
+
 @lru_cache(maxsize=1)
 def obter_investigacoes() -> Investigacoes:
     return Investigacoes()
 
 
+@lru_cache(maxsize=1)
+def calcular_acompanhamento(fila: tuple[Excecao, ...]) -> dict:
+    return simulacao.simular(fila, carregar_leituras())
+
+
+@lru_cache(maxsize=1)
+def calcular_briefing(fila: tuple[Excecao, ...]) -> dict:
+    montado = briefing.montar(fila, respostas.resumo(fila), calcular_acompanhamento(fila), analisar_causas(fila))
+    return briefing.aplicar_redacao(montado, briefing_json.ler_redacao())
+
+
 Dados = Annotated[Operacao, Depends(obter_operacao)]
 Guardadas = Annotated[Investigacoes, Depends(obter_investigacoes)]
+Pagina = Annotated[int, Query(ge=1)]
+PorPagina = Annotated[int, Query(ge=1, le=150)]
 
 
 def fila_da_regra(operacao: Dados) -> tuple[Excecao, ...]:
@@ -63,15 +79,13 @@ def responder_sem_dados(_: Request, erro: DadosIndisponiveis) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": str(erro)})
 
 
-@app.exception_handler(Recusada)
-def responder_recusa(_: Request, erro: Recusada) -> JSONResponse:
-    cabecalhos = {"Retry-After": str(erro.esperar_segundos)} if erro.esperar_segundos else None
-    return JSONResponse(status_code=erro.status, content={"detail": erro.detalhe}, headers=cabecalhos)
-
-
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    """O servidor está de pé mesmo sem regras válidas, mas aí nada que gaste dinheiro sai sozinho."""
+    problema = carregar_regras().problema
+    if problema:
+        return {"status": "ok", "regras": "invalidas", "aviso": f"Nada é liberado sem aprovação: {problema}."}
+    return {"status": "ok", "regras": "ok"}
 
 
 @app.get("/api/resumo")
@@ -79,88 +93,53 @@ def resumo(fila: FilaDaRegra) -> dict:
     return respostas.resumo(fila)
 
 
-@app.get("/api/excecoes")
-def excecoes(
-    fila: FilaComIA,
-    pagina: Annotated[int, Query(ge=1)] = 1,
-    por_pagina: Annotated[int, Query(ge=1, le=100)] = 25,
-    busca: str | None = None,
-    tipo: str | None = None,
-    status: str | None = None,
-    marca: str | None = None,
-    transportadora: str | None = None,
-    uf: str | None = None,
-    decisao: str | None = None,
-    tratar_hoje: bool | None = None,
-    ordenar: Literal[
-        "posicao", "valor_em_risco", "valor_recuperavel", "valor", "data_abertura", "dias_atraso"
-    ] = "posicao",
-    direcao: Literal["asc", "desc"] = "asc",
+@app.get("/api/pendencias")
+def pendencias(
+    fila: FilaDaRegra,
+    investigacoes: Guardadas,
+    tipo: Literal["aprovar", "assumir"] | None = None,
+    pagina: Pagina = 1,
+    por_pagina: PorPagina = 50,
 ) -> dict:
-    filtros = {
-        "tipo": tipo,
-        "status": status,
-        "marca": marca,
-        "transportadora": transportadora,
-        "uf": uf,
-        "decisao": decisao,
-    }
-    return respostas.listar(fila, pagina, por_pagina, busca, filtros, tratar_hoje, ordenar, direcao)
+    return respostas.pendencias(fila, investigacoes.revisao, tipo, pagina, por_pagina)
 
 
-@app.get("/api/excecoes/filtros")
-def filtros(fila: FilaComIA) -> dict:
-    return respostas.filtros(fila)
+@app.get("/api/pendencias/{order_id}")
+def detalhe_da_pendencia(order_id: str, fila: FilaDaRegra, investigacoes: Guardadas) -> dict:
+    detalhe = respostas.detalhe_da_pendencia(fila, order_id, investigacoes.obter, investigacoes.revisao)
+    if detalhe is None:
+        raise HTTPException(status_code=404, detail="Esse pedido não está na lista de hoje.")
+    return detalhe
 
 
-@app.get("/api/excecoes/{order_id}")
-def detalhe(order_id: str, operacao: Dados, investigacoes: Guardadas) -> dict:
-    excecao = _encontrar(operacao, order_id)
-    guardada = investigacoes.obter(excecao)
-    if guardada is None:
-        return respostas.detalhe(excecao)
-    [com_ia] = investigacoes.aplicar([excecao])
-    return respostas.detalhe(com_ia, responder(guardada, excecao, do_cache=True))
+@app.get("/api/liberados")
+def liberados(
+    fila: FilaDaRegra,
+    dia: Annotated[int | None, Query(ge=1)] = None,
+    pagina: Pagina = 1,
+    por_pagina: PorPagina = 50,
+) -> dict:
+    return respostas.liberados_sem_aprovacao(fila, dia, pagina, por_pagina)
 
 
-@app.post("/api/excecoes/{order_id}/investigar")
-def investigar(order_id: str, request: Request, operacao: Dados, investigacoes: Guardadas) -> dict:
-    return investigacoes.investigar(_encontrar(operacao, order_id), operacao, _ip(request))
+@app.get("/api/acompanhamento")
+def acompanhamento(fila: FilaDaRegra, pagina: Pagina = 1, por_pagina: PorPagina = 50) -> dict:
+    return simulacao.paginar(calcular_acompanhamento(fila), pagina, por_pagina)
 
 
-def _encontrar(operacao: Operacao, order_id: str) -> Excecao:
-    excecao = encontrar(operacao, order_id)
-    if excecao is None:
-        raise HTTPException(status_code=404, detail="Pedido não encontrado.")
-    return excecao
+@app.get("/api/acompanhamento/casos")
+def casos_do_agente(fila: FilaDaRegra, pagina: Pagina = 1, por_pagina: PorPagina = 50) -> dict:
+    return simulacao.paginar_casos(calcular_acompanhamento(fila), pagina, por_pagina)
 
 
-def _ip(request: Request) -> str:
-    """No Vercel, o IP do visitante vem num cabeçalho que a plataforma escreve.
-
-    Fora dele, o cabeçalho pode ser forjado e vale o endereço da conexão.
-    """
-    encaminhado = request.headers.get("x-forwarded-for") if os.environ.get("VERCEL") else None
-    if encaminhado:
-        return encaminhado.split(",")[0].strip()
-    return request.client.host if request.client else "desconhecido"
+@app.get("/api/briefing")
+def ler_briefing(fila: FilaDaRegra) -> dict:
+    return calcular_briefing(fila)
 
 
 @app.get("/api/decisoes")
 def decisoes(fila: FilaComIA) -> dict:
     return respostas.decisoes(fila)
-
-
-@app.get("/api/envios")
-def envios(
-    fila: FilaDaRegra,
-    situacao: Literal["enviado", "pessoa"] = "enviado",
-    pagina: Annotated[int, Query(ge=1)] = 1,
-    por_pagina: Annotated[int, Query(ge=1, le=100)] = 25,
-    faixa: Literal["sem_atraso", "de_1_a_2", "de_3_a_5", "de_6_a_10", "mais_de_10"] | None = None,
-    acao: Literal["cobrar_transportadora", "confirmar_endereco", "avisar_cliente", "lembrar_pagamento"] | None = None,
-) -> dict:
-    return respostas.listar_envios(fila, situacao, pagina, por_pagina, faixa, acao)
 
 
 @app.get("/api/impacto")
@@ -175,4 +154,4 @@ def causas(fila: FilaDaRegra) -> dict:
 
 @app.get("/api/premissas")
 def listar_premissas() -> dict:
-    return {"premissas": premissas.listar()}
+    return {"premissas": premissas.listar(regras=carregar_regras())}

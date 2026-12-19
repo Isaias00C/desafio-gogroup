@@ -5,9 +5,9 @@ import httpx2
 import pytest
 from vercel.blob import BlobNotFoundError
 
-import armazenamento
-from armazenamento import PASTA_BACKEND, pasta_dos_dados
-from dados import DadosIndisponiveis, Rota, carregar, remover_repetidas
+from repositories import armazenamento
+from repositories.armazenamento import PASTA_BACKEND, pasta_dos_dados
+from services.pedidos import DadosIndisponiveis, Rota, carregar, remover_repetidas
 
 PEDIDOS = """order_id,customer_id,marca,data_pedido,valor,sku,descricao_produto,qtd_itens,brinde_no_pedido,tipo_excecao,status,transportadora,uf,cidade,data_prometida,data_entrega,maquina,turno,cd,lote_produto,data_abertura_excecao
 T1,C1,Açaí,2026-08-14,50.00,S1,Produto A,2,True,extravio,em_analise,Rápida,SP,São Paulo,2026-08-17,,,manhã,CD1,L1,2026-08-20
@@ -42,6 +42,7 @@ def test_carrega_e_junta_os_tres_arquivos(tmp_path):
 
     assert (pedido.marca, pedido.cidade, pedido.turno) == ("Açaí", "São Paulo", "manhã")
     assert pedido.status == "em_analise"
+    assert pedido.linhas_no_arquivo == 2
     assert pedido.brinde is True
     assert pedido.maquina is None
     assert pedido.frete == 10.0

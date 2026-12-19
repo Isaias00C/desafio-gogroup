@@ -9,15 +9,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from statistics import median_low
 
-import rotulos
-from causas import DE_PROCESSO, alerta_do_pedido, causa_do_pedido
-from dados import Pedido, Rotas
-from decisao import REQUER_APROVACAO, reais
-from fatos import descrever
-from fila import Excecao
-from prazos import HOJE
-from risco import alto_valor
-
+from agente.fatos import descrever
+from services.causas import DE_PROCESSO, alerta_do_pedido, causa_do_pedido
+from services.decisao import REQUER_APROVACAO
+from services.fila import Excecao
+from services.operacao import Operacao
+from services.pedidos import Pedido
+from services.prazos import HOJE
+from services.risco import alto_valor
+from utils import rotulos
+from utils.formato import reais
 
 O_QUE_E = {
     "atraso_entrega": "O pedido passou da data prometida ou foi aberto como atrasado.",
@@ -42,14 +43,6 @@ EFEITO_DA_ACAO = {
     "refazer_personalizacao": "Produz de novo o item personalizado e envia.",
     "reembolsar": "Devolve o valor pago, ou o do item com problema.",
 }
-
-
-@dataclass(frozen=True)
-class Operacao:
-    """Tudo o que foi carregado e calculado: a fila e as condições das transportadoras."""
-
-    excecoes: tuple[Excecao, ...]
-    rotas: Rotas
 
 
 @dataclass(frozen=True)
@@ -285,7 +278,3 @@ CONSULTAS: dict[str, tuple[str, Callable[[Excecao, Operacao], Resultado]]] = {
     "investigar_causa": ("causa provável e cuidado para não repetir o erro", investigar_causa),
     "avaliar_opcoes": ("ações possíveis, com custo, valor e necessidade de aprovação", avaliar_opcoes),
 }
-
-
-def encontrar(operacao: Operacao, order_id: str) -> Excecao | None:
-    return next((e for e in operacao.excecoes if e.pedido.order_id == order_id), None)

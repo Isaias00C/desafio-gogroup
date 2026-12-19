@@ -3,9 +3,9 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from dados import Pedido
-from fila import Excecao
-from risco import provavel_extravio
+from services.fila import Excecao
+from services.pedidos import Pedido
+from services.risco import provavel_extravio
 
 NORDESTE = frozenset({"AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"})
 

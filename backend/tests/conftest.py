@@ -5,7 +5,8 @@ from datetime import date
 
 import pytest
 
-from dados import Cliente, Pedido
+from services.pedidos import Cliente, Pedido
+from services.regras import Regras
 
 BLOB = ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN")
 
@@ -43,6 +44,13 @@ def criar_pedido() -> Callable[..., Pedido]:
     return lambda **campos: Pedido(**{**PADRAO, **campos})
 
 
+@pytest.fixture
+def sem_liberacao(monkeypatch):
+    """Nada sai sem aprovação: para testar fila, reserva e revisão da IA separadas das regras de gasto."""
+    regras = Regras(excecoes_por_cliente=3)  # limite e teto zerados
+    monkeypatch.setattr("services.fila.carregar_regras", lambda: regras)
+
+
 @pytest.fixture(autouse=True)
 def sem_rede_nem_chave_real(monkeypatch, tmp_path):
     """Nenhum teste fala com o Groq nem grava perto dos dados reais."""
@@ -53,5 +61,5 @@ def sem_rede_nem_chave_real(monkeypatch, tmp_path):
     monkeypatch.setattr("urllib.request.urlopen", bloquear)
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     monkeypatch.setenv("INVESTIGACOES_DIR", str(tmp_path))
-    for nome in ("GROQ_MODELO", "IA_LIMITE_DIARIO", "IA_INTERVALO_SEGUNDOS", "VERCEL", *BLOB):
+    for nome in ("GROQ_MODELO", *BLOB):
         monkeypatch.delenv(nome, raising=False)
