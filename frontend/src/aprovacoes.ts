@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-// A aprovação fica só neste navegador: o link é público e sem login (ver docs/api.md).
+// A resposta (aprovar, recusar ou assumir) fica só neste navegador: o link é público e sem login (ver docs/api.md).
 
-export type Situacao = 'aprovada' | 'recusada'
+export type Situacao = 'aprovada' | 'recusada' | 'assumida'
 type Registro = { situacao: Situacao; decisao: string }
 type Registros = Record<string, Registro>
 
@@ -48,8 +48,5 @@ export function registrar(pedido: string, decisao: string, situacao: Situacao | 
   avisarTodos()
 }
 
-/** Se a decisão do pedido mudou depois, a aprovação antiga deixa de valer. */
-export function useAprovacao(pedido: string, decisao: string): Situacao | undefined {
-  const registro = useSyncExternalStore(assinar, () => registros)[pedido]
-  return registro?.decisao === decisao ? registro.situacao : undefined
-}
+/** As respostas guardadas, por pedido. Só valem enquanto a decisão do pedido for a mesma. */
+export const useAprovacoes = () => useSyncExternalStore(assinar, () => registros)

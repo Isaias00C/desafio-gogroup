@@ -80,7 +80,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
         style={{ height: ALTURA }}
         tabIndex={0}
         role="img"
-        aria-label="Valor recuperável acumulado por dia de trabalho: nossa fila com e sem envio automático, e ordem de chegada sem envio. Os valores estão na tabela abaixo do gráfico."
+        aria-label="Valor recuperável acumulado por dia de trabalho: nossa fila com e sem automação, e ordem de chegada sem automação. Os valores estão na tabela abaixo do gráfico."
         onPointerMove={apontar}
         onPointerDown={apontar}
         onPointerLeave={() => setAtivo(null)}
@@ -144,7 +144,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
       {ativo && ponto && (
         <Dica
           em={ativo.em}
-          titulo={`Dia ${ponto.dia}, ${numero(ponto.pedidos)} pedidos tratados sem envio`}
+          titulo={`Dia ${ponto.dia}, ${numero(ponto.pedidos)} pedidos tratados sem automação`}
           linhas={CURVA.map((s) => ({
             rotulo: s.rotulo.toLowerCase(),
             valor: dinheiroInteiro(ponto[s.campo]),
@@ -159,7 +159,7 @@ export default function CurvaAcumulada({ pontos }: { pontos: PontoCurva[] }) {
             <thead>
               <tr>
                 <th scope="col">Dia</th>
-                <th scope="col">Pedidos, sem envio</th>
+                <th scope="col">Pedidos, sem automação</th>
                 {CURVA.map((s) => (
                   <th scope="col" key={s.campo}>
                     {s.rotulo}

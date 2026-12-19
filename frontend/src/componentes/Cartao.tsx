@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 
-type Props = { titulo: string; descricao: string; inteiro?: boolean; children: ReactNode }
+type Props = { titulo: ReactNode; descricao?: ReactNode; children: ReactNode }
 
-export default function Cartao({ titulo, descricao, inteiro, children }: Props) {
+export default function Cartao({ titulo, descricao, children }: Props) {
   return (
-    <section className={inteiro ? 'cartao cartao-inteiro' : 'cartao'}>
-      <h2>{titulo}</h2>
-      <p className="descricao">{descricao}</p>
+    <section className="cartao">
+      <h3>{titulo}</h3>
+      {descricao && <p className="descricao">{descricao}</p>}
       {children}
     </section>
   )

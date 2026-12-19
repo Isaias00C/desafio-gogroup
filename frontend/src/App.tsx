@@ -1,85 +1,99 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { ABAS } from './abas/lista.ts'
+import { useEffect } from 'react'
+import { ABAS, ABAS_ANTIGAS, PERFIS, primeiraAba } from './abas/lista.ts'
 import { useApi } from './api.ts'
-import { GRUPOS_FILTRO } from './componentes/filtros.ts'
+import Abas from './componentes/Abas.tsx'
+import AvisoRegras from './componentes/AvisoRegras.tsx'
+import BotaoTema from './componentes/BotaoTema.tsx'
+import Inicio from './componentes/Inicio.tsx'
+import Link from './componentes/Link.tsx'
 import Protecao from './componentes/Protecao.tsx'
 import { data } from './formato.ts'
 import type { Resumo } from './tipos.ts'
 import { mudarUrl, useParametros } from './url.ts'
 
-// Links antigos da lista não traziam `aba`: continuam abrindo as exceções.
-const DA_LISTA = ['ver', 'pedido', 'busca', 'ordenar', 'direcao', 'pagina', 'por_pagina']
+// Parâmetros da antiga lista de pedidos. Um link com eles e sem `aba` cai no "Meu dia".
+const DA_LISTA = [
+  ...['ver', 'pedido', 'busca', 'ordenar', 'direcao', 'pagina', 'por_pagina'],
+  ...['tipo', 'status', 'marca', 'transportadora', 'uf', 'decisao'],
+]
 
 export default function App() {
   const parametros = useParametros()
   const pedida = parametros.get('aba')
-  const linkDaLista =
-    !pedida && [...DA_LISTA, ...GRUPOS_FILTRO.map((g) => g.id)].some((nome) => parametros.has(nome))
-  const atual = ABAS.find((aba) => aba.id === (linkDaLista ? 'excecoes' : pedida)) ?? ABAS[0]
-  const botoes = useRef<(HTMLButtonElement | null)[]>([])
+  const linkAntigo = pedida ? ABAS_ANTIGAS.includes(pedida) : DA_LISTA.some((nome) => parametros.has(nome))
+  // Sem aba na URL, fica a tela de escolha. O perfil é o da aba aberta.
+  const atual = ABAS.find((aba) => aba.id === (linkAntigo ? 'dia' : pedida))
+  const abas = ABAS.filter((aba) => aba.perfil === atual?.perfil)
+  // Um perfil com uma tela só dispensa as abas.
+  const comAbas = abas.length > 1
   const resumo = useApi<Resumo>('/api/resumo')
 
   useEffect(() => {
-    if (linkDaLista) mudarUrl({ aba: 'excecoes' }, 'substituir')
-  }, [linkDaLista])
+    if (!linkAntigo) return
+    const nomes = [...new URLSearchParams(window.location.search).keys()]
+    mudarUrl({ ...Object.fromEntries(nomes.map((nome) => [nome, null])), aba: 'dia' }, 'substituir')
+  }, [linkAntigo])
 
-  function abrir(indice: number) {
-    const aba = ABAS[indice]
-    if (aba !== atual) mudarUrl({ aba: aba.id, pedido: null })
-  }
-
-  function teclado(evento: KeyboardEvent) {
-    const i = ABAS.indexOf(atual)
-    const destinos: Record<string, number> = {
-      ArrowRight: (i + 1) % ABAS.length,
-      ArrowLeft: (i - 1 + ABAS.length) % ABAS.length,
-      Home: 0,
-      End: ABAS.length - 1,
-    }
-    const destino = destinos[evento.key]
-    if (destino === undefined) return
-    evento.preventDefault()
-    abrir(destino)
-    botoes.current[destino]?.focus()
+  function abrir(id: string) {
+    if (id === atual?.id) return
+    const daAba = ['pagina', 'pag_sim', 'pag_agente', 'lista', 'aprovacao', 'grupo', 'dia_teto', 'pag_lib', 'caso']
+    mudarUrl({ ...Object.fromEntries(daAba.map((nome) => [nome, null])), aba: id })
   }
 
   return (
     <>
-      <header className="topo">
+      <header className={atual ? 'topo' : 'topo topo-inicio'}>
         <div className="largura">
           <div className="topo-titulo">
-            <h1>Exceções de pedidos</h1>
-            {resumo.dados && <p>Situação em {data(resumo.dados.data_referencia)}</p>}
-          </div>
-          <nav>
-            <div className="abas" role="tablist" aria-label="Seções" onKeyDown={teclado}>
-              {ABAS.map((aba, i) => (
-                <button
-                  key={aba.id}
-                  ref={(el) => {
-                    botoes.current[i] = el
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`aba-${aba.id}`}
-                  aria-selected={aba === atual}
-                  aria-controls="painel"
-                  tabIndex={aba === atual ? 0 : -1}
-                  onClick={() => abrir(i)}
-                >
-                  {aba.rotulo}
-                </button>
-              ))}
+            <div>
+              <h1>
+                <Link href={window.location.pathname}>Exceções de pedidos</Link>
+              </h1>
+              {resumo.dados && <p>Situação em {data(resumo.dados.data_referencia)}</p>}
             </div>
-          </nav>
+            <div className="topo-controles">
+              {atual && (
+                <div className="perfis" role="group" aria-label="Perfil">
+                  {PERFIS.map((perfil) => (
+                    <button
+                      key={perfil.id}
+                      type="button"
+                      aria-pressed={perfil.id === atual.perfil}
+                      onClick={() => perfil.id !== atual.perfil && abrir(primeiraAba(perfil.id).id)}
+                    >
+                      {perfil.rotulo}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <BotaoTema />
+            </div>
+          </div>
+          {atual && comAbas && (
+            <nav>
+              <Abas
+                nome="Seções"
+                opcoes={abas}
+                ativa={atual.id}
+                escolher={abrir}
+                prefixo="aba"
+                painel="painel"
+              />
+            </nav>
+          )}
         </div>
       </header>
       <main className="largura">
-        <div id="painel" role="tabpanel" aria-labelledby={`aba-${atual.id}`}>
-          <Protecao key={atual.id}>
-            <atual.Conteudo />
-          </Protecao>
-        </div>
+        <AvisoRegras />
+        {atual ? (
+          <div id="painel" {...(comAbas && { role: 'tabpanel', 'aria-labelledby': `aba-${atual.id}` })}>
+            <Protecao key={atual.id}>
+              <atual.Conteudo />
+            </Protecao>
+          </div>
+        ) : (
+          <Inicio />
+        )}
       </main>
     </>
   )
