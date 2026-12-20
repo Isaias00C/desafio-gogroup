@@ -11,7 +11,7 @@ export default function RodapeCaso({ caso }: { caso: DetalheCaso }) {
         <p className="caso-vale">
           Sua resposta vale para: <strong>{caso.acao_rotulo}</strong>
         </p>
-        <Decisao codigo={caso.order_id} tipo={caso.tipo} acao={caso.acao} chave={caso.order_id} />
+        <Decisao codigo={caso.order_id} tipo={caso.tipo} acao={caso.acao} acaoRotulo={caso.acao_rotulo} chave={caso.order_id} />
       </div>
       <small>A resposta fica só neste navegador.</small>
     </footer>

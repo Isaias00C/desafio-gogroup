@@ -1,5 +1,6 @@
 import { useApi } from '../api.ts'
 import AnalisesDaIA from '../componentes/AnalisesDaIA.tsx'
+import AprovadosPorVoce from '../componentes/AprovadosPorVoce.tsx'
 import AtendidosAgente from '../componentes/AtendidosAgente.tsx'
 import { numero } from '../formato.ts'
 import type { CasosAtendidos } from '../tipos.ts'
@@ -15,6 +16,7 @@ export default function IaFez() {
   return (
     <div className="tela">
       <h2 className="titulo-dia">Exceções tratadas</h2>
+      <AprovadosPorVoce />
       <AnalisesDaIA />
       <section className="pilha secao-agente" aria-labelledby="titulo-agente">
         <h3 id="titulo-agente">
