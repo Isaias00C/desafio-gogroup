@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from prazos import data_prometida, dias_uteis_de_atraso
+from services.prazos import data_prometida, dias_uteis_de_atraso
 
 
 @pytest.mark.parametrize("dia_do_pedido", [4, 5, 6])  # sexta, sábado e domingo

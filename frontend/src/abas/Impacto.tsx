@@ -1,67 +1,88 @@
-import { useEffect } from 'react'
-import { useApi } from '../api.ts'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { juntar, useApi } from '../api.ts'
 import Barras from '../componentes/Barras.tsx'
-import Cartao from '../componentes/Cartao.tsx'
 import Consultado from '../componentes/Consultado.tsx'
 import CurvaAcumulada from '../componentes/CurvaAcumulada.tsx'
-import { FILAS } from '../componentes/series.ts'
-import { diferenca, dinheiroInteiro, numero, plural } from '../formato.ts'
-import type { Impacto as Dados, Premissas, Resumo } from '../tipos.ts'
+import Tabela from '../componentes/Tabela.tsx'
+import Termo from '../componentes/Termo.tsx'
+import { dinheiroComSinal, dinheiroInteiro, numero, plural } from '../formato.ts'
+import type { Impacto as Dados, PontoCurva, Premissas, Resumo } from '../tipos.ts'
 import { aoMudarUrl } from '../url.ts'
 
-const [NOSSA, CHEGADA] = FILAS
-
 export default function Impacto() {
-  const resumo = useApi<Resumo>('/api/resumo')
-  const impacto = useApi<Dados>('/api/impacto')
-  const premissas = useApi<Premissas>('/api/premissas')
-  const pronto = !resumo.carregando && !impacto.carregando && !premissas.carregando
-
-  // O link "Ver premissas" só pode rolar depois que tudo acima delas tem a altura final.
-  useEffect(() => {
-    if (!pronto) return
-    const rolar = () => {
-      if (window.location.hash === '#premissas') document.getElementById('premissas')?.scrollIntoView()
-    }
-    rolar()
-    return aoMudarUrl(rolar)
-  }, [pronto])
-
+  const consulta = juntar(useApi<Resumo>('/api/resumo'), useApi<Dados>('/api/impacto'))
   return (
-    <div className="pilha">
-      <Consultado consulta={impacto} altura="16rem" vazio={(d) => d.comparacao.length === 0}>
-        {(dados) => <QuatroFormas comparacao={dados.comparacao} />}
+    <div className="tela">
+      <h2 className="titulo-dia">Impacto</h2>
+      <Consultado
+        consulta={consulta}
+        altura="40rem"
+        vazio={([, d]) => d.comparacao.length === 0 || d.curva.length === 0 || d.cenarios.length === 0}
+      >
+        {([resumo, impacto]) => <Perguntas hoje={resumo.hoje} dados={impacto} />}
       </Consultado>
-      <Consultado consulta={resumo} altura="14rem">
-        {(dados) => <Comparacoes hoje={dados.hoje} />}
-      </Consultado>
-      <Consultado consulta={impacto} altura="40rem" vazio={(d) => d.curva.length === 0}>
-        {(dados) => <Graficos dados={dados} />}
-      </Consultado>
-      <div id="premissas">
-        <Consultado consulta={premissas} altura="20rem" vazio={(d) => d.premissas.length === 0}>
-          {(dados) => <ListaPremissas premissas={dados.premissas} />}
-        </Consultado>
-      </div>
     </div>
   )
 }
 
-function QuatroFormas({ comparacao }: Pick<Dados, 'comparacao'>) {
+function Perguntas({ hoje, dados }: { hoje: Resumo['hoje']; dados: Dados }) {
   return (
-    <section className="cartao">
-      <h2>Primeiro dia, em quatro formas de trabalhar</h2>
-      <p className="descricao">
-        Valor recuperável estimado. De uma linha para a outra, muda a ordem da fila. De uma coluna para a
-        outra, entram as mensagens automáticas à transportadora e ao cliente, com envio simulado. O salto
-        é só do primeiro dia, quando sai todo o estoque acumulado.
-      </p>
+    <div className="pilha">
+      <PrimeiroDia comparacao={dados.comparacao} />
+      <ContraChegada hoje={hoje} porTipo={dados.hoje_por_tipo} />
+      <ContraValorPago hoje={hoje} />
+      <Quando pontos={dados.curva} />
+      <SePremissas cenarios={dados.cenarios} />
+    </div>
+  )
+}
+
+type PerguntaProps = {
+  pergunta: string
+  resposta: string
+  explicacao: string
+  aberta?: boolean
+  id?: string
+  referencia?: Ref<HTMLDetailsElement>
+  children: ReactNode
+}
+
+/** Uma pergunta com a resposta à vista. O detalhe abre no clique. */
+function Pergunta({ pergunta, resposta, explicacao, aberta, id, referencia, children }: PerguntaProps) {
+  return (
+    <details className="cartao dobra pergunta" open={aberta} id={id} ref={referencia}>
+      <summary>
+        <span className="pergunta-linha">
+          <h3>{pergunta}</h3>
+          <strong>{resposta}</strong>
+        </span>
+        <small>{explicacao}</small>
+      </summary>
+      <div className="dobra-corpo">{children}</div>
+    </details>
+  )
+}
+
+function PrimeiroDia({ comparacao }: Pick<Dados, 'comparacao'>) {
+  const nossa = comparacao.find((l) => l.ordem === 'nossa')
+  if (!nossa) return null
+  const proposta = nossa.com_envio.recuperavel
+  const todos = comparacao.flatMap((l) => [l.sem_envio.recuperavel, l.com_envio.recuperavel])
+  const maior = proposta >= Math.max(...todos)
+
+  return (
+    <Pergunta
+      aberta
+      pergunta="Quanto se recupera no primeiro dia?"
+      resposta={dinheiroInteiro(proposta)}
+      explicacao="Nossa fila com automação (simulada). Estimativa."
+    >
       <table className="quatro">
         <thead>
           <tr>
             <th scope="col">Ordem da fila</th>
-            <th scope="col">Sem envio automático</th>
-            <th scope="col">Com envio automático (simulado)</th>
+            <th scope="col">Sem automação</th>
+            <th scope="col">Com automação (simulada)</th>
           </tr>
         </thead>
         <tbody>
@@ -69,12 +90,18 @@ function QuatroFormas({ comparacao }: Pick<Dados, 'comparacao'>) {
             <tr key={linha.ordem}>
               <th scope="row">{linha.rotulo}</th>
               {[linha.sem_envio, linha.com_envio].map((resultado, i) => {
-                const proposta = linha.ordem === 'nossa' && i === 1
+                const nossaProposta = linha.ordem === 'nossa' && i === 1
                 return (
-                  <td key={i} className={proposta ? 'quatro-proposta' : undefined}>
-                    <strong>{dinheiroInteiro(resultado.recuperavel)}</strong>
+                  <td key={i}>
+                    <span className={nossaProposta ? 'quatro-valor quatro-destaque' : 'quatro-valor'}>
+                      {dinheiroInteiro(resultado.recuperavel)}
+                    </span>
                     <small>{plural(resultado.tratativas, 'tratativa', 'tratativas')}</small>
-                    {proposta && <small>A nossa proposta</small>}
+                    {nossaProposta && (
+                      <span className="etiqueta etiqueta-valor etiqueta-quebra">
+                        {maior ? 'Nossa proposta' : 'Nossa proposta, que não é o maior valor'}
+                      </span>
+                    )}
                   </td>
                 )
               })}
@@ -82,172 +109,205 @@ function QuatroFormas({ comparacao }: Pick<Dados, 'comparacao'>) {
           ))}
         </tbody>
       </table>
-    </section>
+      <p className="nota">
+        Valor recuperável
+        <Termo id="valorRecuperavel" /> estimado. De uma linha para a outra muda a ordem: a de chegada
+        <Termo id="ordemChegada" /> ou a nossa, por valor com reserva para atrasos longos
+        <Termo id="reservaAtraso" />. De uma coluna para a outra entram as mensagens e os reenvios e refações
+        automáticos de hoje
+        <Termo id="automacao" />. Cada quadro conta as tratativas
+        <Termo id="tratativa" /> do primeiro dia, quando sai todo o estoque de mensagens acumulado. O que sai
+        sozinho não é dinheiro a mais: é recuperado mais cedo. O valor de quem já esperava resposta fica fora da
+        coluna com automação.
+      </p>
+    </Pergunta>
   )
 }
 
-function Comparacoes({ hoje }: { hoje: Resumo['hoje'] }) {
+function ContraChegada({ hoje, porTipo }: { hoje: Resumo['hoje']; porTipo: Dados['hoje_por_tipo'] }) {
+  const { recuperavel_nossa_fila: nossa, recuperavel_ordem_chegada: chegada } = hoje
+  const diferenca = Math.round(nossa - chegada)
+  const veredito = diferenca > 0 ? 'Sim' : diferenca < 0 ? 'Não' : 'Dá no mesmo'
   return (
-    <div className="grade-cartoes">
-      <Cartao
-        titulo="Sem depender de premissa"
-        descricao={`Sem envio automático: valor pago nos ${numero(hoje.pedidos)} pedidos de hoje, em cada ordem. É só a soma dos pedidos, sem estimativa.`}
-      >
-        <Barras
-          series={[{ ...NOSSA, rotulo: 'valor pago' }]}
-          formatar={dinheiroInteiro}
-          linhas={[
-            { id: 'nossa', rotulo: NOSSA.rotulo, valores: [hoje.valor_pago_nossa_fila] },
-            {
-              id: 'chegada',
-              rotulo: CHEGADA.rotulo,
-              valores: [hoje.valor_pago_ordem_chegada],
-              cor: CHEGADA.cor,
-            },
-          ]}
-        />
-        <p className="conclusao">
-          <strong>{diferenca(hoje.valor_pago_nossa_fila - hoje.valor_pago_ordem_chegada)}</strong> na nossa
-          fila.
-        </p>
-      </Cartao>
-
-      <Cartao
-        titulo="E se bastasse ordenar por valor pago?"
-        descricao="Valor recuperável hoje, sem envio automático. A regra simples trata primeiro os pedidos mais caros."
-      >
-        <Barras
-          series={[{ ...NOSSA, rotulo: 'recuperáveis hoje' }]}
-          formatar={dinheiroInteiro}
-          linhas={[
-            { id: 'nossa', rotulo: NOSSA.rotulo, valores: [hoje.recuperavel_nossa_fila] },
-            {
-              id: 'valor',
-              rotulo: 'Maior valor pago',
-              valores: [hoje.recuperavel_por_valor_pago],
-              cor: CHEGADA.cor,
-            },
-            {
-              id: 'chegada',
-              rotulo: CHEGADA.rotulo,
-              valores: [hoje.recuperavel_ordem_chegada],
-              cor: CHEGADA.cor,
-            },
-          ]}
-        />
-        <p className="conclusao">
-          <strong>{diferenca(hoje.recuperavel_nossa_fila - hoje.recuperavel_por_valor_pago)}</strong> na nossa
-          fila, comparada com a regra simples.
-        </p>
-      </Cartao>
-    </div>
+    <Pergunta
+      pergunta="A nossa ordem é melhor que a de chegada?"
+      resposta={diferenca === 0 ? 'Empate' : dinheiroComSinal(nossa - chegada)}
+      explicacao={`${veredito}. Sem automação: ${dinheiroInteiro(nossa)} na nossa ordem contra ${dinheiroInteiro(chegada)} na de chegada.`}
+    >
+      <Barras
+        medida="em valor pago"
+        formatar={dinheiroInteiro}
+        linhas={[
+          { id: 'nossa', rotulo: 'Nossa fila', valor: hoje.valor_pago_nossa_fila, cor: 'var(--recuperavel)' },
+          { id: 'chegada', rotulo: 'Ordem de chegada', valor: hoje.valor_pago_ordem_chegada, cor: 'var(--neutra)' },
+        ]}
+      />
+      <p className="nota">Valor pago nos {numero(hoje.pedidos)} pedidos de hoje: não depende de premissa.</p>
+      <Tabela
+        nome="Pedidos de hoje por tipo, sem automação"
+        itens={porTipo.toSorted((a, b) => b.nossa_fila - a.nossa_fila || b.ordem_chegada - a.ordem_chegada)}
+        chave={(t) => t.tipo}
+        colunas={[
+          { id: 'tipo', titulo: 'Tipo de exceção', celula: (t) => t.rotulo },
+          { id: 'nossa', titulo: 'Nossa fila', numerica: true, celula: (t) => numero(t.nossa_fila) },
+          {
+            id: 'chegada',
+            titulo: 'Ordem de chegada',
+            numerica: true,
+            celula: (t) => numero(t.ordem_chegada),
+          },
+        ]}
+      />
+    </Pergunta>
   )
 }
 
-function Graficos({ dados }: { dados: Dados }) {
+function ContraValorPago({ hoje }: { hoje: Resumo['hoje'] }) {
+  const { recuperavel_nossa_fila: nossa, recuperavel_por_valor_pago: porValor } = hoje
+  const diferenca = Math.round(nossa - porValor)
+  const comparacao = diferenca > 0 ? 'recupera mais que a' : diferenca < 0 ? 'recupera menos que a' : 'empata com a'
   return (
-    <div className="grade-cartoes">
-      <Cartao
-        inteiro
-        titulo="Valor recuperável acumulado"
-        descricao="Quanto se recupera, dia após dia. Linha cheia: com envio automático (simulado). Linhas tracejadas: sem ele."
-      >
-        <CurvaAcumulada pontos={dados.curva} />
-        <p className="conclusao">
-          <strong>Como ler:</strong> o envio automático antecipa a recuperação. No último dia, a nossa fila
-          chega ao mesmo total com ou sem ele.
-        </p>
-        <p className="conclusao">
-          <strong>Limite desta curva:</strong> ela não considera que os atrasos pioram com a espera. Todos os
-          dias usam a situação de hoje.
-        </p>
-      </Cartao>
-
-      <Cartao
-        titulo={`Os ${numero(dados.curva[0].pedidos)} pedidos de hoje, por tipo`}
-        descricao="Sem envio automático: que exceções entram no dia em cada ordem de trabalho."
-      >
-        <Barras
-          series={FILAS}
-          formatar={numero}
-          linhas={dados.hoje_por_tipo
-            .toSorted((a, b) => b.nossa_fila - a.nossa_fila || b.ordem_chegada - a.ordem_chegada)
-            .map((t) => ({ id: t.tipo, rotulo: t.rotulo, valores: [t.nossa_fila, t.ordem_chegada] }))}
-        />
-      </Cartao>
-
-      <Cartao
-        inteiro
-        titulo="E se as premissas mudarem?"
-        descricao="Valor recuperável estimado hoje em cada cenário. Negativo quer dizer que as ações custam mais do que evitam."
-      >
-        <Cenarios cenarios={dados.cenarios} />
-      </Cartao>
-    </div>
+    <Pergunta
+      pergunta="Não bastava ordenar pelo valor pago?"
+      resposta={diferenca === 0 ? 'Empate' : dinheiroComSinal(nossa - porValor)}
+      explicacao={`A nossa fila ${comparacao} regra simples, sem automação.`}
+    >
+      <Barras
+        medida="recuperáveis hoje"
+        formatar={dinheiroInteiro}
+        cor="var(--neutra)"
+        linhas={[
+          { id: 'nossa', rotulo: 'Nossa fila', valor: nossa, cor: 'var(--recuperavel)' },
+          { id: 'valor', rotulo: 'Maior valor pago primeiro', valor: porValor },
+          { id: 'chegada', rotulo: 'Ordem de chegada', valor: hoje.recuperavel_ordem_chegada },
+        ]}
+      />
+      <p className="nota">A regra simples trata primeiro os pedidos mais caros.</p>
+    </Pergunta>
   )
 }
 
-const COLUNAS = [
-  { campo: 'ordem_chegada', rotulo: 'Ordem de chegada, sem envio' },
-  { campo: 'ordem_chegada_com_envio', rotulo: 'Ordem de chegada, com envio (simulado)' },
-  { campo: 'nossa_fila', rotulo: 'Nossa fila, sem envio' },
-  { campo: 'nossa_fila_com_envio', rotulo: 'Nossa fila, com envio (simulado)' },
+/**
+ * Compara em que dia cada série chega ao total que a nossa fila tem no fim sem envio.
+ * Só lê os pontos da curva.
+ */
+function respostaQuando(pontos: PontoCurva[]) {
+  const fim = pontos[pontos.length - 1]
+  const semEnvio = fim.nossa_fila
+  const comEnvio = fim.nossa_fila_com_envio
+  const totais =
+    Math.round(semEnvio) === Math.round(comEnvio)
+      ? `O total no fim é o mesmo, ${dinheiroInteiro(semEnvio)}.`
+      : `No fim: ${dinheiroInteiro(comEnvio)} com automação e ${dinheiroInteiro(semEnvio)} sem.`
+
+  // Com meio real de folga, para os centavos não mudarem o dia.
+  const chega = (campo: 'nossa_fila' | 'nossa_fila_com_envio') =>
+    pontos.find((p) => p[campo] >= semEnvio - 0.5)?.dia
+  const com = chega('nossa_fila_com_envio')
+  const sem = chega('nossa_fila')
+  if (semEnvio <= 0 || com === undefined || sem === undefined) {
+    return { resposta: 'Veja a curva', explicacao: totais, cedo: false }
+  }
+  const resposta = com < sem ? 'Mais cedo' : com > sem ? 'Mais tarde' : 'No mesmo dia'
+  const explicacao = `Com automação (simulada), a fila chega a ${dinheiroInteiro(semEnvio)} no ${numero(com)}º dia; sem, no ${numero(sem)}º. ${totais}`
+  return { resposta, explicacao, cedo: com < sem }
+}
+
+function Quando({ pontos }: { pontos: PontoCurva[] }) {
+  const { resposta, explicacao, cedo } = respostaQuando(pontos)
+  const fim = pontos[pontos.length - 1]
+  const cai = pontos.some(
+    (p) => p.nossa_fila > fim.nossa_fila + 0.5 || p.nossa_fila_com_envio > fim.nossa_fila_com_envio + 0.5,
+  )
+  return (
+    <Pergunta pergunta="Quando o dinheiro volta?" resposta={resposta} explicacao={explicacao}>
+      <CurvaAcumulada pontos={pontos} />
+      <p className="nota">
+        {cedo && 'A automação antecipa a recuperação: o que sai sozinho não é dinheiro a mais, só chega mais cedo. '}
+        {Math.abs(fim.nossa_fila_com_envio - fim.nossa_fila) > 0.5 &&
+          'No fim, os totais diferem porque, com automação, ficam de fora o que não compensa enviar e o valor de quem já esperava resposta. '}
+        {cai && 'A curva cai quando entram pedidos em que a ação custa mais do que evita. '}A curva não
+        considera que o atraso piora com a espera: todos os dias usam a situação de hoje.
+      </p>
+    </Pergunta>
+  )
+}
+
+const COLUNAS_CENARIOS = [
+  { campo: 'ordem_chegada', titulo: 'Chegada, sem automação' },
+  { campo: 'ordem_chegada_com_envio', titulo: 'Chegada, com automação' },
+  { campo: 'nossa_fila', titulo: 'Nossa, sem automação' },
+  { campo: 'nossa_fila_com_envio', titulo: 'Nossa, com automação' },
 ] as const
 
-function Cenarios({ cenarios }: Pick<Dados, 'cenarios'>) {
+function SePremissas({ cenarios }: Pick<Dados, 'cenarios'>) {
+  const consulta = useApi<Premissas>('/api/premissas')
+  const referencia = useRef<HTMLDetailsElement>(null)
+  const carregadas = consulta.dados !== undefined
+
+  // O link "Ver premissas" abre esta pergunta e rola até ela, de novo quando a lista chega e a página cresce.
+  useEffect(() => {
+    const abrir = () => {
+      if (window.location.hash !== '#premissas' || !referencia.current) return
+      referencia.current.open = true
+      referencia.current.scrollIntoView()
+    }
+    abrir()
+    return aoMudarUrl(abrir)
+  }, [carregadas])
+
+  const valores = cenarios.map((c) => c.nossa_fila_com_envio)
+  const menor = Math.min(...valores)
+  const maior = Math.max(...valores)
+  const negativo = cenarios.some((c) => COLUNAS_CENARIOS.some((col) => c[col.campo] < 0))
+
   return (
-    <table className="cenarios">
-      <thead>
-        <tr>
-          <th scope="col">Cenário</th>
-          {COLUNAS.map((c) => (
-            <th scope="col" key={c.campo}>
-              {c.rotulo}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {cenarios.map((c) => (
-          <tr key={c.nome}>
-            <th scope="row">
-              {c.nome}
-              <small>{c.descricao}</small>
-              <small>
-                Sem envio, nossa fila contra a chegada: {diferenca(c.ganho)}
-              </small>
-            </th>
-            {COLUNAS.map((coluna) => (
-              <td key={coluna.campo} data-rotulo={coluna.rotulo}>
-                {dinheiroInteiro(c[coluna.campo])}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Pergunta
+      id="premissas"
+      referencia={referencia}
+      pergunta="E se as premissas estiverem erradas?"
+      resposta={
+        menor === maior ? dinheiroInteiro(menor) : `${dinheiroInteiro(menor)} a ${dinheiroInteiro(maior)}`
+      }
+      explicacao="Nossa fila com automação (simulada), do menor ao maior cenário."
+    >
+      <Tabela
+        nome="Valor recuperável no primeiro dia por cenário"
+        itens={cenarios}
+        chave={(c) => c.nome}
+        colunas={[
+          { id: 'cenario', titulo: 'Cenário', celula: (c) => c.nome },
+          ...COLUNAS_CENARIOS.map(({ campo, titulo }) => ({
+            id: campo,
+            titulo,
+            numerica: true,
+            celula: (c: Dados['cenarios'][number]) => dinheiroInteiro(c[campo]),
+          })),
+        ]}
+      />
+      <p className="nota">
+        Valor recuperável no primeiro dia em cada cenário
+        <Termo id="cenarios" />.{negativo && ' Negativo quer dizer que as ações custam mais do que evitam.'}
+      </p>
+      <Consultado consulta={consulta} altura="12rem" vazio={(d) => d.premissas.length === 0}>
+        {(dados) => <ListaPremissas premissas={dados.premissas} />}
+      </Consultado>
+    </Pergunta>
   )
 }
 
 const FONTES = [
-  {
-    fonte: 'nossa',
-    titulo: 'Premissas: estimativas nossas',
-    descricao: 'Não vieram nos dados. São as que mais merecem ser questionadas.',
-  },
-  {
-    fonte: 'desafio',
-    titulo: 'Premissas: dadas pelo desafio',
-    descricao: 'Usadas como foram informadas.',
-  },
+  { fonte: 'nossa', titulo: 'Estimativas nossas' },
+  { fonte: 'desafio', titulo: 'Dadas pelo desafio' },
 ]
 
 function ListaPremissas({ premissas }: Premissas) {
   return (
-    <div className="grade-cartoes">
-      {FONTES.map(({ fonte, titulo, descricao }) => (
-        <Cartao key={fonte} titulo={titulo} descricao={descricao}>
-          <dl className="premissas">
+    <div className="dupla">
+      {FONTES.map(({ fonte, titulo }) => (
+        <div key={fonte}>
+          <h4>{titulo}</h4>
+          <dl className="linhas premissas">
             {premissas
               .filter((p) => p.fonte === fonte)
               .map((p) => (
@@ -258,7 +318,7 @@ function ListaPremissas({ premissas }: Premissas) {
                 </div>
               ))}
           </dl>
-        </Cartao>
+        </div>
       ))}
     </div>
   )

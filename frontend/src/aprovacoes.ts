@@ -1,9 +1,14 @@
 import { useSyncExternalStore } from 'react'
 
-// A aprovação fica só neste navegador: o link é público e sem login (ver docs/api.md).
+// A resposta (aprovar ou recusar) fica só neste navegador: o link é público e sem login (ver docs/api.md).
 
 export type Situacao = 'aprovada' | 'recusada'
 type Registro = { situacao: Situacao; decisao: string }
+
+export const RESPOSTAS: Record<Situacao, string> = {
+  aprovada: '✓ Você aprovou',
+  recusada: '✕ Você recusou',
+}
 type Registros = Record<string, Registro>
 
 const CHAVE = 'aprovacoes'
@@ -11,7 +16,11 @@ const CHAVE = 'aprovacoes'
 function ler(): Registros {
   try {
     const lido: unknown = JSON.parse(localStorage.getItem(CHAVE) ?? '{}')
-    return lido !== null && typeof lido === 'object' && !Array.isArray(lido) ? (lido as Registros) : {}
+    if (lido === null || typeof lido !== 'object' || Array.isArray(lido)) return {}
+    // Só entram aprovações e recusas: registros de outro tipo, de versões anteriores, são ignorados.
+    return Object.fromEntries(
+      Object.entries(lido as Registros).filter(([, r]) => r?.situacao === 'aprovada' || r?.situacao === 'recusada'),
+    )
   } catch {
     return {}
   }
@@ -48,8 +57,5 @@ export function registrar(pedido: string, decisao: string, situacao: Situacao | 
   avisarTodos()
 }
 
-/** Se a decisão do pedido mudou depois, a aprovação antiga deixa de valer. */
-export function useAprovacao(pedido: string, decisao: string): Situacao | undefined {
-  const registro = useSyncExternalStore(assinar, () => registros)[pedido]
-  return registro?.decisao === decisao ? registro.situacao : undefined
-}
+/** As respostas guardadas, por pedido. Só valem enquanto a decisão do pedido for a mesma. */
+export const useAprovacoes = () => useSyncExternalStore(assinar, () => registros)

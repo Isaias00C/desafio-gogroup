@@ -3,8 +3,8 @@ from datetime import date
 
 import pytest
 
-from risco import Opcao
-from validacao import ler_argumentos, validar, valores_citados
+from agente.validacao import ler_argumentos, validar, valores_citados
+from services.risco import Opcao
 
 REENVIAR = [Opcao("reenviar", 34.0, 28.91), Opcao("reembolsar", 100.0, -37.09)]
 CONSULTADO = "20 GC0000001 R$ 100,00 R$ 34,00 R$ 28,91 R$ 1.234,50 01/09/2026 08/09/2026 10/09/2026"

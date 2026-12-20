@@ -2,10 +2,14 @@ from datetime import date
 
 import pytest
 
-import fila as modulo
-from decisao import Decisao
-from fila import comparar_hoje, curva, montar_fila, motivo, por_ordem_de_chegada, testar_cenarios as comparar_cenarios
-from premissas import CENARIOS, Premissas
+from services import fila as modulo
+from services.decisao import Decisao
+from services.fila import comparar_hoje, curva, montar_fila, por_ordem_de_chegada
+from services.fila import testar_cenarios as comparar_cenarios
+from services.premissas import CENARIOS, Premissas
+
+
+pytestmark = pytest.mark.usefixtures("sem_liberacao")
 
 
 @pytest.fixture(autouse=True)
@@ -61,13 +65,11 @@ def test_reembolsa_quando_reenviar_custa_mais(criar_pedido):
     assert barato.decisao.origem == caro.decisao.origem == "regra"
 
 
-def test_motivo_traz_custo_e_valor_em_formato_brasileiro(criar_pedido):
+def test_justificativa_traz_custo_em_formato_brasileiro(criar_pedido):
     [excecao] = montar_fila([criar_pedido()])
 
-    assert motivo(excecao) == (
-        "Pedido extraviado; reenviar custa R$ 34,00, menos que reembolsar (R$ 100,00). "
-        "1º da fila: recupera R$ 28,91, um dos maiores valores, por isso entra hoje."
-    )
+    assert excecao.decisao.justificativa == "Pedido extraviado; reenviar custa R$ 34,00, menos que reembolsar (R$ 100,00)"
+    assert excecao.requer_aprovacao is True
 
 
 def test_outro_decisor_escolhe_a_acao_mas_nao_o_valor(criar_pedido):
@@ -111,7 +113,6 @@ def test_alarme_falso_fica_fora_da_fila_e_da_comparacao(criar_pedido):
     ]
     assert [e.pedido.order_id for e in por_ordem_de_chegada(fila)] == ["REAL"]
     assert [p["pedidos"] for p in curva(fila)] == [1]
-    assert "encerrados em lote" in motivo(fila[1])
 
 
 def test_acao_que_custa_mais_do_que_evita_continua_negativa(criar_pedido):
@@ -119,7 +120,6 @@ def test_acao_que_custa_mais_do_que_evita_continua_negativa(criar_pedido):
     [excecao] = montar_fila([pedido])
 
     assert excecao.valor_recuperavel == -6.23  # 30% x 9,24 - 9
-    assert "tratar custa R$ 6,23 a mais do que recupera, por isso fica no fim" in motivo(excecao)
 
 
 def test_cenarios_nao_se_contradizem():

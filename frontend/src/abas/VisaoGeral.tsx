@@ -1,174 +1,248 @@
+import type { ReactNode } from 'react'
 import { useApi } from '../api.ts'
+import AntesDepois from '../componentes/AntesDepois.tsx'
 import Barras from '../componentes/Barras.tsx'
 import Cartao from '../componentes/Cartao.tsx'
 import Consultado from '../componentes/Consultado.tsx'
-import { FAIXAS } from '../componentes/faixas.ts'
 import Link from '../componentes/Link.tsx'
-import { FILAS, QUANTIDADE } from '../componentes/series.ts'
-import { diferenca, dinheiroInteiro, numero, numeroDecimal } from '../formato.ts'
-import type { Envios, Resumo } from '../tipos.ts'
+import Termo from '../componentes/Termo.tsx'
+import { dinheiroInteiro, numero, numeroDecimal, plural } from '../formato.ts'
+import type { TermoId } from '../glossario.ts'
+import type { Pendencias, Resumo } from '../tipos.ts'
 
 const ATALHOS = [
-  { href: '?aba=excecoes', titulo: 'Exceções', texto: 'A lista de hoje e o porquê de cada pedido' },
-  { href: '?aba=resolucao', titulo: 'Em resolução', texto: 'Mensagens enviadas e o que ficou para uma pessoa' },
-  { href: '?aba=decisoes', titulo: 'Decisões', texto: 'O que se decidiu fazer e quem decidiu' },
-  { href: '?aba=impacto', titulo: 'Impacto', texto: 'Comparações, cenários e premissas' },
-  { href: '?aba=causas', titulo: 'Causas', texto: 'O que mudar no processo' },
+  { href: '?aba=acompanhamento', titulo: 'Acompanhamento' },
+  { href: '?aba=liberados', titulo: 'Automático' },
+  { href: '?aba=decisoes', titulo: 'Decisões' },
+  { href: '?aba=impacto', titulo: 'Impacto' },
+  { href: '?aba=causas', titulo: 'Causas' },
 ]
 
 export default function VisaoGeral() {
   const resumo = useApi<Resumo>('/api/resumo')
-  // Só a distribuição por faixa interessa aqui, por isso um item por página.
-  const resolucao = useApi<Envios>('/api/envios?situacao=enviado&pagina=1&por_pagina=1')
+  // O botão de "Exceções em aberto" mostra o mesmo total da lista de lá. Só o total interessa aqui.
+  const pendencias = useApi<Pendencias>('/api/pendencias?por_pagina=1')
   return (
-    <div className="pilha">
-      <Consultado consulta={resumo} altura="30rem">
-        {(dados) => <Numeros resumo={dados} />}
+    <div className="tela">
+      <h2 className="titulo-dia">Visão geral</h2>
+      <Consultado consulta={resumo} altura="40rem" vazio={(d) => d.total_excecoes === 0}>
+        {(dados) => <Conteudo resumo={dados} paraHoje={pendencias.dados?.total} />}
       </Consultado>
-      <div className="grade-cartoes">
-        <Consultado consulta={resumo} altura="18rem">
-          {(dados) => <Cenarios resumo={dados} />}
-        </Consultado>
-        <Consultado consulta={resolucao} altura="18rem">
-          {(dados) => <PorAtraso dados={dados} />}
-        </Consultado>
-      </div>
-      <Consultado consulta={resumo} altura="6rem">
-        {(dados) => <Secundarios resumo={dados} />}
-      </Consultado>
-      <nav aria-label="Atalhos">
-        <ul className="atalhos">
-          {ATALHOS.map((a) => (
-            <li key={a.href}>
-              <Link href={a.href}>{a.titulo}</Link>
-              <small>{a.texto}</small>
-            </li>
-          ))}
-        </ul>
+      <nav className="atalhos" aria-label="Atalhos">
+        {ATALHOS.map((a) => (
+          <Link key={a.href} className="botao" href={a.href}>
+            {a.titulo}
+          </Link>
+        ))}
       </nav>
     </div>
   )
 }
 
-function Numeros({ resumo }: { resumo: Resumo }) {
-  const { hoje, envio_automatico: envio } = resumo
+function Conteudo({ resumo, paraHoje }: { resumo: Resumo; paraHoje?: number }) {
+  const { hoje, envio_automatico: envio, automacao } = resumo
+  const semEnvio = hoje.recuperavel_nossa_fila
+  const comEnvio = envio.recuperavel_hoje
+  const mudou = Math.round(comEnvio) !== Math.round(semEnvio)
+
   return (
-    <div className="visao-numeros">
-      <section className="cartao heroi" aria-labelledby="titulo-heroi">
-        <h2 id="titulo-heroi">Recuperável estimado no primeiro dia</h2>
-        <p className="destaque-valor">{dinheiroInteiro(envio.recuperavel_hoje)}</p>
-        {envio.recuperavel_hoje < 0 && <p>As ações custam mais do que evitam perder.</p>}
-        <p className="descricao">
-          Estimativa, com envio simulado. Inclui o estoque acumulado: o salto é só do primeiro dia.
-        </p>
+    <div className="pilha">
+      <p className="chamada">
+        {mudou ? (
+          <>
+            No primeiro dia, a automação (simulada) leva a fila de{' '}
+            <strong>{dinheiroInteiro(semEnvio)}</strong> para <strong>{dinheiroInteiro(comEnvio)}</strong>{' '}
+            recuperáveis.
+          </>
+        ) : (
+          <>
+            No primeiro dia, a fila tem <strong>{dinheiroInteiro(semEnvio)}</strong> recuperáveis, com ou sem
+            a automação (simulada).
+          </>
+        )}
+      </p>
+
+      <div className="dupla">
+        <Forma
+          titulo="Só o time"
+          recuperavel={semEnvio}
+          tratativas={numero(hoje.pedidos)}
+          dias={resumo.dias_de_fila}
+          aprovacoes={hoje.requer_aprovacao}
+        />
+        <Forma
+          proposta
+          titulo={
+            <>
+              Time + automação (simulação)
+              <Termo id="automacao" />
+            </>
+          }
+          recuperavel={comEnvio}
+          tratativas={`${numero(envio.tratativas_hoje)}, com ${plural(envio.enviados, 'mensagem', 'mensagens')} e ${numero(envio.liberados_hoje)} reenvios, refações e reembolsos da IA`}
+          dias={envio.dias_de_fila}
+          aprovacoes={envio.requer_aprovacao_time}
+        />
+      </div>
+
+      <p className="nota">
+        Estimativa, com mensagens, reenvios, refações e reembolsos simulados.
+        {envio.tratativas_hoje > hoje.pedidos &&
+          ' Inclui o estoque acumulado, e a diferença é do primeiro dia: o que é automático não é dinheiro a mais, é recuperado mais cedo.'}{' '}
+        Ordem de chegada
+        <Termo id="ordemChegada" />, sem automação: {dinheiroInteiro(hoje.recuperavel_ordem_chegada)}.
+      </p>
+      <p>
+        <Link className="botao botao-principal" href="?aba=dia">
+          {paraHoje ? `Ver os casos de hoje em Exceções em aberto (${numero(paraHoje)})` : 'Abrir Exceções em aberto'}
+        </Link>
+      </p>
+
+      <Cartao titulo="O que sobra para uma pessoa">
+        <AntesDepois {...automacao} />
         <p>
-          <Link className="botao botao-principal" href="?aba=excecoes">
-            Ver os {numero(hoje.pedidos)} de hoje
-          </Link>
+          A IA passou nas travas{' '}
+          {plural(automacao.liberados, 'reenvio, refação ou reembolso', 'reenvios, refações e reembolsos')}, com {dinheiroInteiro(automacao.gasto)} de gasto.
         </p>
-      </section>
-      <dl className="indicadores">
-        <div className="cartao">
-          <dt>Tratativas no primeiro dia</dt>
-          <dd className="numero-valor">{numero(envio.tratativas_hoje)}</dd>
-          <dd className="numero-nota">
-            <strong>{numero(envio.enviados)}</strong> automáticas (simuladas) e{' '}
-            <strong>{numero(hoje.pedidos)}</strong> do time
-          </dd>
-        </div>
-        <div className="cartao">
-          <dt>Precisam de uma pessoa</dt>
-          <dd className="numero-valor">{numero(envio.para_pessoa)}</dd>
-          <dd className="numero-nota">
-            <Link href="?aba=resolucao&situacao=pessoa">Ver os motivos</Link>
-          </dd>
-        </div>
-        <div className="cartao">
-          <dt>Dias de fila</dt>
-          <dd className="numero-valor">{numeroDecimal(envio.dias_de_fila)}</dd>
-          <dd className="numero-nota">Sem envio automático, {numeroDecimal(resumo.dias_de_fila)}</dd>
-        </div>
-      </dl>
+      </Cartao>
+
+      <div className="dupla">
+        <Cartao
+          titulo={
+            <>
+              {envio.enviados === 1 ? 'O envio' : `Os ${numero(envio.enviados)} envios`}, por atraso
+              <Termo id="faixaAtraso" />
+            </>
+          }
+          descricao={
+            <>
+              Dias úteis
+              <Termo id="diaUtil" /> de atraso.
+            </>
+          }
+        >
+          {envio.enviados === 0 ? (
+            <p>Nenhuma mensagem foi enviada.</p>
+          ) : (
+            <Barras
+              medida="envios"
+              formatar={numero}
+              linhas={envio.por_faixa.map((f) => ({
+                id: f.codigo,
+                rotulo: f.rotulo,
+                valor: f.quantidade,
+                cor: `var(--forte-${f.codigo})`,
+              }))}
+            />
+          )}
+        </Cartao>
+
+        <Cartao titulo="O que pesa nessa conta">
+          <p>
+            <strong>
+              {numero(hoje.reserva_atraso)} das {plural(hoje.pedidos, 'tratativa', 'tratativas')} do time hoje
+            </strong>{' '}
+            entraram pelo atraso longo, para não ficarem no fim da fila
+            <Termo id="reservaAtraso" />. Custo em valor recuperável:{' '}
+            <strong>{dinheiroInteiro(envio.custo_reserva_atraso)}</strong> com automação (simulada) e{' '}
+            <strong>{dinheiroInteiro(hoje.custo_reserva_atraso)}</strong> sem.
+          </p>
+          {envio.para_pessoa > 0 && (
+            <p>
+              Ficam em acompanhamento automático{' '}
+              <strong>{plural(envio.para_pessoa, 'caso que já esperava', 'casos que já esperavam')}</strong>{' '}
+              resposta, sem ocupar o time. O valor recuperável deles,{' '}
+              <strong>{dinheiroInteiro(envio.recuperavel_em_espera)}</strong>, fica fora da conta com automação
+              (simulada).
+            </p>
+          )}
+          <p className="nota">
+            Sem automação, a nossa fila fica entre {dinheiroInteiro(resumo.faixa_hoje.minimo)} e{' '}
+            {dinheiroInteiro(resumo.faixa_hoje.maximo)}, conforme as premissas
+            <Termo id="cenarios" />. <Link href="?aba=impacto#premissas">Ver premissas</Link>
+          </p>
+        </Cartao>
+      </div>
+
+      <Outros resumo={resumo} />
     </div>
   )
 }
 
-function Cenarios({ resumo }: { resumo: Resumo }) {
-  const { hoje, faixa_hoje: faixa, envio_automatico: envio } = resumo
-  const [nossa, chegada] = FILAS
+type PropsForma = {
+  titulo: ReactNode
+  recuperavel: number
+  tratativas: string
+  dias: number
+  aprovacoes: number
+  proposta?: boolean
+}
+
+/** Um jeito de trabalhar o primeiro dia. Os dois cartões têm as mesmas linhas, para comparar. */
+function Forma({ titulo, recuperavel, tratativas, dias, aprovacoes, proposta }: PropsForma) {
   return (
-    <Cartao titulo="Primeiro dia, em três cenários" descricao="Valor recuperável estimado.">
-      <Barras
-        series={[{ ...nossa, rotulo: 'recuperáveis' }]}
-        formatar={dinheiroInteiro}
-        linhas={[
-          { id: 'com-envio', rotulo: 'Nossa fila, com envio', valores: [envio.recuperavel_hoje] },
-          {
-            id: 'nossa',
-            rotulo: 'Nossa fila, sem envio',
-            valores: [hoje.recuperavel_nossa_fila],
-            cor: 'color-mix(in srgb, var(--recuperavel) 55%, var(--superficie))',
-          },
-          {
-            id: 'chegada',
-            rotulo: 'Ordem de chegada, sem envio',
-            valores: [hoje.recuperavel_ordem_chegada],
-            cor: chegada.cor,
-          },
-        ]}
-      />
-      <p className="conclusao">
-        Com envio: <strong>{diferenca(envio.ganho_sobre_sem_envio)}</strong> que a nossa fila sem ele.
-      </p>
-      <p className="descricao">
-        Sem envio, a nossa fila fica entre {dinheiroInteiro(faixa.minimo)} e {dinheiroInteiro(faixa.maximo)},
-        conforme as premissas. <Link href="?aba=impacto#premissas">Ver premissas</Link>
-      </p>
-    </Cartao>
+    <section className={proposta ? 'cartao forma forma-proposta' : 'cartao forma'}>
+      <h3>{titulo}</h3>
+      <dl>
+        <div>
+          <dt>
+            Valor recuperável
+            <Termo id="valorRecuperavel" />
+          </dt>
+          <dd className="forma-valor">{dinheiroInteiro(recuperavel)}</dd>
+          {recuperavel < 0 && <dd className="forma-nota">As ações custam mais do que evitam perder.</dd>}
+        </div>
+        <div>
+          <dt>
+            Tratativas
+            <Termo id="tratativa" />
+          </dt>
+          <dd>{tratativas}</dd>
+        </div>
+        <div>
+          <dt>
+            Dias de fila
+            <Termo id="diasDeFila" />
+          </dt>
+          <dd>{numeroDecimal(dias)}</dd>
+        </div>
+        <div>
+          <dt>
+            Aprovações do time
+            <Termo id="precisaAprovacao" />
+          </dt>
+          <dd>{numero(aprovacoes)}</dd>
+        </div>
+      </dl>
+    </section>
   )
 }
 
-function PorAtraso({ dados }: { dados: Envios }) {
-  return (
-    <Cartao titulo="Em resolução, por atraso" descricao="Pedidos com mensagem enviada (simulada).">
-      {dados.enviados === 0 ? (
-        <p>Nenhuma mensagem foi enviada.</p>
-      ) : (
-        <Barras
-          series={[QUANTIDADE]}
-          formatar={numero}
-          linhas={FAIXAS.map((f) => ({
-            id: f.codigo,
-            rotulo: f.rotulo,
-            link: `?aba=resolucao&faixa=${f.codigo}`,
-            valores: [dados.por_faixa.find((p) => p.codigo === f.codigo)?.quantidade ?? 0],
-            cor: `var(--forte-${f.codigo})`,
-          }))}
-        />
-      )}
-    </Cartao>
-  )
-}
-
-function Secundarios({ resumo }: { resumo: Resumo }) {
+function Outros({ resumo }: { resumo: Resumo }) {
   const { hoje, envio_automatico: envio } = resumo
-  const itens = [
+  const itens: [string, string, TermoId?][] = [
     ['Pedidos com exceção', numero(resumo.total_excecoes)],
-    ['Alarmes falsos, encerrados em lote', numero(resumo.alarmes_falsos)],
-    ['Em risco na fila toda', dinheiroInteiro(resumo.valor_em_risco)],
+    ['Alarmes falsos, encerrados em lote', numero(resumo.alarmes_falsos), 'alarmeFalso'],
+    ['Em risco na fila toda', dinheiroInteiro(resumo.valor_em_risco), 'valorEmRisco'],
     ['Recuperável estimado na fila toda', dinheiroInteiro(resumo.valor_recuperavel)],
-    ['Aprovações do time no primeiro dia', numero(envio.requer_aprovacao_time)],
+    ['Aprovações do time no 1º dia', numero(envio.requer_aprovacao_time)],
     ['Tempo de pessoa por tratativa, em média', `${numeroDecimal(envio.minutos_por_tratativa)} min`],
-    ['Custo das ações, sem envio', dinheiroInteiro(hoje.custo_acoes)],
+    ['Custo das ações, sem automação', dinheiroInteiro(hoje.custo_acoes), 'custoAcao'],
   ]
   return (
-    <dl className="secundarios">
-      {itens.map(([nome, valor]) => (
-        <div key={nome}>
-          <dt>{nome}</dt>
-          <dd>{valor}</dd>
-        </div>
-      ))}
-    </dl>
+    <details className="cartao dobra">
+      <summary>Outros números da fila</summary>
+      <dl className="linhas linhas-duas">
+        {itens.map(([nome, valor, termo]) => (
+          <div key={nome}>
+            <dt>
+              {nome}
+              {termo && <Termo id={termo} />}
+            </dt>
+            <dd>{valor}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   )
 }

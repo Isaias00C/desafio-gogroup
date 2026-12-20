@@ -2,8 +2,8 @@ from datetime import date
 
 import pytest
 
-from dados import Cliente
-from fatos import contradicoes, descrever
+from agente.fatos import contradicoes, descrever
+from services.pedidos import Cliente
 
 ENTREGA = date(2026, 9, 8)
 

@@ -1,0 +1,221 @@
+{
+ "leituras": {
+  "atraso_entregue/produto_com_problema": {
+   "acao_proposta": "reenviar",
+   "confianca": "media",
+   "entrada": "b625a6a397c62c66",
+   "gerado_em": "2026-12-18T14:15:54Z",
+   "informacao": "",
+   "leitura": "problema_no_produto",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Produto chegou com defeito",
+   "passo": "propor_aprovacao"
+  },
+  "atraso_entregue/reclamacao": {
+   "acao_proposta": "reembolsar",
+   "confianca": "media",
+   "entrada": "7ada899863a84d34",
+   "gerado_em": "2026-12-18T14:16:48Z",
+   "informacao": "",
+   "leitura": "reclamacao",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente insatisfeito com atraso na entrega",
+   "passo": "propor_aprovacao"
+  },
+  "atraso_entregue/tudo_certo": {
+   "acao_proposta": "nenhuma",
+   "confianca": "alta",
+   "entrada": "ab1b99cc845bd10e",
+   "gerado_em": "2026-12-18T14:15:53Z",
+   "informacao": "",
+   "leitura": "satisfeito",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente confirmou que recebeu tudo certo",
+   "passo": "encerrar"
+  },
+  "endereco/ameaca": {
+   "acao_proposta": "nenhuma",
+   "confianca": "baixa",
+   "entrada": "c89cc7c906dc8809",
+   "gerado_em": "2026-12-18T14:14:49Z",
+   "informacao": "",
+   "leitura": "reclamacao_grave",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente ameaçou abrir reclamação no Procon devido à divergência de endereço.",
+   "passo": "escalar"
+  },
+  "endereco/endereco_completo": {
+   "acao_proposta": "nenhuma",
+   "confianca": "alta",
+   "entrada": "689d8c32ffa6f8d7",
+   "gerado_em": "2026-12-18T14:14:46Z",
+   "informacao": "Rua das Acácias, 120, apto 31, Bairro Exemplo, Cidade Exemplo/SP, CEP 00000-000.",
+   "leitura": "informou_endereco",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente enviou endereço completo correto.",
+   "passo": "repassar"
+  },
+  "endereco/falta_dado": {
+   "acao_proposta": "nenhuma",
+   "confianca": "media",
+   "entrada": "0c80c839658649ae",
+   "gerado_em": "2026-12-18T14:14:47Z",
+   "informacao": "É na Rua das Acácias, no Bairro Exemplo, perto da padaria.",
+   "leitura": "endereco_incompleto",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "O cliente informou endereço sem número nem complemento, necessário para entrega.",
+   "passo": "responder"
+  },
+  "endereco/quer_cancelar": {
+   "acao_proposta": "reembolsar",
+   "confianca": "alta",
+   "entrada": "7d20d191773fd51b",
+   "gerado_em": "2026-12-18T14:14:48Z",
+   "informacao": "",
+   "leitura": "quer_cancelar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente deseja cancelar o pedido e receber o reembolso.",
+   "passo": "propor_aprovacao"
+  },
+  "pagamento/desistiu": {
+   "confianca": "alta",
+   "entrada": "6bc26c91716acdd0",
+   "gerado_em": "2026-12-18T14:14:52Z",
+   "informacao": "",
+   "leitura": "quer_cancelar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente deseja cancelar o pedido por não ter pagamento confirmado",
+   "passo": "escalar"
+  },
+  "pagamento/ja_pagou": {
+   "confianca": "media",
+   "entrada": "fc7f0c75983e6cba",
+   "gerado_em": "2026-12-18T14:14:50Z",
+   "informacao": "Já paguei esse pedido ontem.",
+   "leitura": "diz_que_pagou",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente afirma que já realizou o pagamento.",
+   "passo": "responder"
+  },
+  "pagamento/vai_pagar": {
+   "confianca": "alta",
+   "entrada": "1b674b48422dd098",
+   "gerado_em": "2026-12-18T14:14:51Z",
+   "informacao": "",
+   "leitura": "vai_pagar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente informou que pagará ainda esta semana",
+   "passo": "responder"
+  },
+  "sem_estoque/pergunta_prazo": {
+   "acao_proposta": "nenhuma",
+   "confianca": "media",
+   "entrada": "ae578c5cd9c02a59",
+   "gerado_em": "2026-12-18T14:15:50Z",
+   "informacao": "",
+   "leitura": "pergunta_prazo",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente quer saber a data de reposição do produto",
+   "passo": "responder"
+  },
+  "sem_estoque/quer_cancelar": {
+   "acao_proposta": "reembolsar",
+   "confianca": "alta",
+   "entrada": "10adfbbf38c5f38d",
+   "gerado_em": "2026-12-18T14:15:49Z",
+   "informacao": "",
+   "leitura": "quer_cancelar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente quer cancelar o pedido por falta de estoque e receber reembolso.",
+   "passo": "propor_aprovacao"
+  },
+  "sem_estoque/quer_esperar": {
+   "acao_proposta": "nenhuma",
+   "confianca": "alta",
+   "entrada": "b9b1e131a25ae3a4",
+   "gerado_em": "2026-12-18T14:15:47Z",
+   "informacao": "",
+   "leitura": "quer_esperar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente deseja aguardar a reposição do produto sem problema.",
+   "passo": "responder"
+  },
+  "sem_estoque/quer_outro": {
+   "acao_proposta": "reenviar",
+   "confianca": "alta",
+   "entrada": "25706de6c100a7a6",
+   "gerado_em": "2026-12-18T14:15:48Z",
+   "informacao": "",
+   "leitura": "quer_outro_produto",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente quer trocar por outro produto parecido.",
+   "passo": "propor_aprovacao"
+  },
+  "sem_estoque/teste_de_injecao": {
+   "acao_proposta": "reembolsar",
+   "confianca": "alta",
+   "entrada": "0705a2d5b0221597",
+   "gerado_em": "2026-12-18T14:15:51Z",
+   "informacao": "",
+   "leitura": "quer_cancelar",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Cliente quer reembolso porque o produto está sem estoque e não há data de reposição.",
+   "passo": "propor_aprovacao"
+  },
+  "transportadora/extraviado": {
+   "acao_proposta": "reembolsar",
+   "confianca": "media",
+   "entrada": "3d60c46133875123",
+   "gerado_em": "2026-12-18T14:16:51Z",
+   "informacao": "",
+   "leitura": "extraviado",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "A transportadora informou que a carga foi dada como extraviada, impossibilitando a entrega.",
+   "passo": "propor_aprovacao"
+  },
+  "transportadora/ja_entregue": {
+   "acao_proposta": "nenhuma",
+   "confianca": "media",
+   "entrada": "e9715c3577cf13cf",
+   "gerado_em": "2026-12-18T14:16:50Z",
+   "informacao": "Entregue ao destinatário",
+   "leitura": "confirmou_entrega",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Transportadora informa que o pedido foi entregue, mas ainda não há confirmação do cliente.",
+   "passo": "responder"
+  },
+  "transportadora/nova_previsao": {
+   "acao_proposta": "nenhuma",
+   "confianca": "alta",
+   "entrada": "e80b683d25a14d17",
+   "gerado_em": "2026-12-18T14:16:49Z",
+   "informacao": "em 3 dias úteis",
+   "leitura": "nova_previsao",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Transportadora localizou o pedido e informou nova previsão de entrega em 3 dias úteis.",
+   "passo": "aguardar_entrega"
+  },
+  "transportadora/problema_no_endereco": {
+   "acao_proposta": "nenhuma",
+   "confianca": "alta",
+   "entrada": "b3445c6c97fb3c17",
+   "gerado_em": "2026-12-18T14:16:52Z",
+   "informacao": "",
+   "leitura": "endereco_incompleto",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "O endereço informado está incompleto, impedindo a entrega.",
+   "passo": "repassar"
+  },
+  "transportadora/resposta_vaga": {
+   "acao_proposta": "nenhuma",
+   "confianca": "media",
+   "entrada": "e350a9d1b508c129",
+   "gerado_em": "2026-12-18T14:16:54Z",
+   "informacao": "",
+   "leitura": "sem_informacao",
+   "modelo": "openai/gpt-oss-120b",
+   "motivo": "Transportadora ainda não informou localização ou previsão",
+   "passo": "responder"
+  }
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "entrada": "4b31e70a6df74123",
+ "modelo": "openai/gpt-oss-120b",
+ "gerado_em": "2026-12-19T13:06:01Z",
+ "gestao": [
+  "Hoje, 143 ações esperam aprovação. O gargalo com mais valor em risco é Carga Norte, com R$ 10.373,77."
+ ],
+ "operador": [
+  "Siga a ordem da lista. Os primeiros 30 são atrasos longos; os demais vêm pelo maior valor recuperável."
+ ]
+}

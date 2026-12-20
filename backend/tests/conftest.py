@@ -5,7 +5,8 @@ from datetime import date
 
 import pytest
 
-from dados import Cliente, Pedido
+from services.pedidos import Cliente, Pedido
+from services.regras import Regras
 
 BLOB = ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN")
 
@@ -43,15 +44,27 @@ def criar_pedido() -> Callable[..., Pedido]:
     return lambda **campos: Pedido(**{**PADRAO, **campos})
 
 
+@pytest.fixture
+def sem_liberacao(monkeypatch):
+    """Nada sai sem aprovação: para testar fila, reserva e revisão da IA separadas das regras de gasto."""
+    regras = Regras(excecoes_por_cliente=3)  # limite e teto zerados
+    monkeypatch.setattr("services.fila.carregar_regras", lambda: regras)
+
+
 @pytest.fixture(autouse=True)
 def sem_rede_nem_chave_real(monkeypatch, tmp_path):
-    """Nenhum teste fala com o Groq nem grava perto dos dados reais."""
+    """Nenhum teste fala com um modelo nem grava perto dos dados reais."""
 
     def bloquear(*_args, **_kwargs):
         raise AssertionError("Teste tentou usar a rede")
 
     monkeypatch.setattr("urllib.request.urlopen", bloquear)
+    # O SDK do Groq usa o httpx e o da Anthropic, o httpx2. O cliente de testes da API tem transporte próprio.
+    for biblioteca in ("httpx", "httpx2"):
+        monkeypatch.setattr(f"{biblioteca}.HTTPTransport.handle_request", bloquear)
+        monkeypatch.setattr(f"{biblioteca}.AsyncHTTPTransport.handle_async_request", bloquear)
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     monkeypatch.setenv("INVESTIGACOES_DIR", str(tmp_path))
-    for nome in ("GROQ_MODELO", "IA_LIMITE_DIARIO", "IA_INTERVALO_SEGUNDOS", "VERCEL", *BLOB):
+    modelos = ("ANTHROPIC_API_KEY", "ANTHROPIC_MODELO", "ANTHROPIC_TETO_USD", "LLM_PROVEDOR", "LANGSMITH_TRACING")
+    for nome in (*modelos, "GROQ_MODELO", "SMTP_SERVIDOR", "SMTP_USUARIO", "SMTP_SENHA", "EMAIL_TESTE", *BLOB):
         monkeypatch.delenv(nome, raising=False)
