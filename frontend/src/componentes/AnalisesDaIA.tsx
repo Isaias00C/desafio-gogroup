@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import { useApi } from '../api.ts'
-import { dataHora, numero, plural } from '../formato.ts'
+import { dataHora, numero, numeroDecimal, plural } from '../formato.ts'
 import { nomeDaTrava } from '../travas.ts'
-import type { Analises, SituacaoAnalise } from '../tipos.ts'
+import type { Analises, Resumo, SituacaoAnalise } from '../tipos.ts'
 import { mudarUrl, paginaDe, useParametros } from '../url.ts'
 import Analisando from './Analisando.tsx'
 import Barras from './Barras.tsx'
@@ -34,6 +34,7 @@ export default function AnalisesDaIA() {
   const situacao: SituacaoAnalise | null = pedida === 'passou' || pedida === 'precisa_de_voce' ? pedida : null
   const pagina = paginaDe(parametros, 'pag_ia')
   const inicio = useRef<HTMLDivElement>(null)
+  const resumo = useApi<Resumo>('/api/resumo').dados
   const consulta = useApi<Analises>(
     `/api/analises?por_pagina=${POR_PAGINA}&pagina=${pagina}${situacao ? `&situacao=${situacao}` : ''}`,
   )
@@ -73,6 +74,14 @@ export default function AnalisesDaIA() {
                 A IA analisou <strong>{plural(contagem.analisados, 'caso', 'casos')}</strong>.
               </p>
               <UltimaRodada rodada={rodada} />
+              {resumo && (
+                <p>
+                  <strong>Vantagem do AI-first:</strong> na fila inicial, o time trata{' '}
+                  {numero(resumo.capacidade_dia)} exceções por dia e leva {numeroDecimal(resumo.dias_de_fila)} dias úteis
+                  para chegar ao fim dela. A IA não tem esse teto: analisa a fila em horas, e a pessoa fica com o que
+                  as travas barram.
+                </p>
+              )}
               <div className="partes partes-grande" aria-hidden="true">
                 {partes
                   .filter((p) => p.quantidade > 0)

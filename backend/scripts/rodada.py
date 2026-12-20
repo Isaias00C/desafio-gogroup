@@ -30,6 +30,8 @@ from services.pedidos import DadosIndisponiveis, carregar
 from services.regras import carregar_regras
 from utils.ambiente import carregar_env
 
+# Acima disso, não se marca o caso em análise no Blob: seria uma gravação por caso, e o plano limita.
+MAXIMO_COM_ANDAMENTO = 50
 VARIAVEIS_DO_BLOB = ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN")
 
 
@@ -54,7 +56,7 @@ def rodar(conversar: Conversar, no_blob: bool, maximo: int | None = None) -> tup
     ritmo = Ritmo(maximo_de_chamadas=len(casos) * analise.TENTATIVAS + FOLGA_DE_ESPERAS, conversar=conversar)
     try:
         feitos, parada = analisar_lote(
-            casos, analises, contexto, ritmo, detalhar=False, andamento=Andamento(no_blob)
+            casos, analises, contexto, ritmo, detalhar=False, andamento=Andamento(no_blob and len(casos) <= MAXIMO_COM_ANDAMENTO)
         )
         analises.fechar(fila, contexto, registrar_envios=True)
     finally:

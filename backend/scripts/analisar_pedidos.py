@@ -31,6 +31,7 @@ from utils.ambiente import carregar_env
 ESFORCO = "medium"
 SAIDA_ESTIMADA = 800  # tokens por caso, com o raciocínio; a medida real vem no relatório
 FOLGA_DE_ESPERAS = 20  # tentativas que o limite por minuto pode consumir sem resposta
+FALHAS_SEGUIDAS = 5  # uma falha isolada não para o lote; várias em seguida, sim
 
 
 def medir(casos: Sequence[Excecao], contexto: Contexto) -> list[str]:
@@ -87,6 +88,7 @@ def analisar_lote(
     Sem `detalhar`, o terminal mostra só a contagem, de dez em dez: o log do GitHub é público.
     """
     feitos, parada = 0, None
+    falhas, ultima_falha = 0, None
     andamento = andamento or Andamento()
     for posicao, excecao in enumerate(casos, start=1):
         try:
@@ -98,8 +100,12 @@ def analisar_lote(
             break
         except (FalhaDoModelo, SemChave) as erro:
             analises.registrar_falha(excecao, contexto, "falha", type(erro).__name__)
-            parada = erro
-            break
+            falhas, ultima_falha = falhas + 1, erro
+            if isinstance(erro, SemChave) or falhas >= FALHAS_SEGUIDAS:
+                parada = erro
+                break
+            continue
+        falhas, ultima_falha = 0, None
         feitos += 1
         if detalhar:
             decisao = "reprovada" if guardada["reprovada"] else f"{guardada['acao']}, confiança {guardada['confianca']}"
@@ -107,6 +113,7 @@ def analisar_lote(
         elif feitos % 10 == 0:
             print(f"{feitos} analisados.", flush=True)
     andamento.encerrar()
+    parada = parada or ultima_falha  # terminou em falha: a execução não passa por boa
     if parada is not None:
         print(f"Parou antes do fim: {motivo_da_parada(parada)}.", flush=True)
     return feitos, parada

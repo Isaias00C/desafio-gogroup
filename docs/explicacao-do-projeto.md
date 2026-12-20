@@ -464,6 +464,10 @@ Cada investigação é salva, e abrir o pedido de novo não gasta cota. Ela deix
 
 Se a IA falhar ou a cota acabar, a tela avisa e a recomendação da regra continua valendo.
 
+### Vantagem do AI-first sobre a fila inicial
+
+A fila inicial só ordena as exceções: cada uma ainda espera uma pessoa, a 150 por dia, e o fim da fila leva 12,4 dias úteis. A IA não tem esse teto. Ela analisa a fila inteira em horas, e a pessoa fica só com o que as travas barram. No Claude Haiku, um teste com 3 casos custou cerca de US$ 0,001 por caso, perto de US$ 2 para os 2.000. Analisar não é resolver: o envio é simulado e o que foi barrado ainda depende do time.
+
 ## 10. Decisões de projeto
 
 | Decisão | Por quê | O que se perde |
