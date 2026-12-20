@@ -4,19 +4,20 @@ import Cartao from '../componentes/Cartao.tsx'
 import Consultado from '../componentes/Consultado.tsx'
 import { nomeDoDiaDoTeto } from '../componentes/diaDoTeto.ts'
 import FaixaNumeros from '../componentes/FaixaNumeros.tsx'
+import FeitoPelaIa from '../componentes/FeitoPelaIa.tsx'
 import ListaLiberados from '../componentes/ListaLiberados.tsx'
 import Medidor from '../componentes/Medidor.tsx'
 import Tabela from '../componentes/Tabela.tsx'
 import Termo from '../componentes/Termo.tsx'
 import { dinheiroInteiro, numero, numeroDecimal, plural } from '../formato.ts'
-import type { Resumo } from '../tipos.ts'
+import type { Liberados, Resumo } from '../tipos.ts'
 
 export default function SemAprovacao() {
   const consulta = useApi<Resumo>('/api/resumo')
   return (
     <div className="tela">
       <h2 className="titulo-dia">
-        O que o agente faz automaticamente
+        O que a IA faz sem aprovação
         <Termo id="liberado" />
       </h2>
       <Consultado consulta={consulta} altura="40rem" vazio={(d) => d.total_excecoes === 0}>
@@ -29,12 +30,15 @@ export default function SemAprovacao() {
 function Conteudo({ resumo }: { resumo: Resumo }) {
   const regras = resumo.automacao
   const { por_dia: dias } = regras
+  // Todos os dias. Só o total executado interessa aqui.
+  const liberados = useApi<Liberados>('/api/liberados?por_pagina=1')
 
   return (
     <div className="pilha">
       <p className="alerta">
-        <strong>É simulação: nenhum reenvio ou refação sai de verdade.</strong> O valor liberado não é dinheiro a
-        mais: o time também o recuperaria, só que mais tarde.
+        <strong>Nada chega de verdade ao cliente, à transportadora ou ao CD.</strong> O agente de IA
+        decide, as travas do código conferem e o que passa fica como envio simulado. O valor não é dinheiro a mais: o
+        time também o recuperaria, só que mais tarde.
       </p>
 
       {/* Sem regras válidas, os limites vêm zerados: o aviso do topo explica. */}
@@ -42,10 +46,20 @@ function Conteudo({ resumo }: { resumo: Resumo }) {
         itens={[
           {
             id: 'liberados',
-            rotulo: 'Liberados pelo agente',
-            classe: 'texto-feito',
+            rotulo: 'Passaram nas travas',
             valor: plural(regras.liberados, 'pedido', 'pedidos'),
-            nota: 'reenvios e refações',
+            nota: 'reenvios, refações e reembolsos',
+          },
+          {
+            id: 'executados',
+            rotulo: (
+              <>
+                Já executado pela IA
+                <Termo id="execucao" />
+              </>
+            ),
+            classe: 'texto-feito',
+            valor: <FeitoPelaIa consulta={liberados} />,
           },
           {
             id: 'gasto',
@@ -78,14 +92,16 @@ function Conteudo({ resumo }: { resumo: Resumo }) {
         ]}
       />
 
+      {liberados.erro && <Consultado consulta={liberados}>{() => null}</Consultado>}
+
       <div className="dupla">
-        <Cartao titulo="Casos que precisam de uma pessoa">
+        <Cartao titulo="Casos na fila do time">
           <Barras
             medida="casos"
             formatar={numero}
             linhas={[
-              { id: 'antes', rotulo: 'Antes das regras', valor: regras.precisam_de_pessoa_antes, cor: 'var(--neutra)' },
-              { id: 'depois', rotulo: 'Com as regras', valor: regras.precisam_de_pessoa },
+              { id: 'antes', rotulo: 'Só com mensagens automáticas', valor: regras.precisam_de_pessoa_antes, cor: 'var(--neutra)' },
+              { id: 'depois', rotulo: 'Agora, com o agente', valor: regras.precisam_de_pessoa },
             ]}
           />
         </Cartao>
@@ -94,21 +110,21 @@ function Conteudo({ resumo }: { resumo: Resumo }) {
             medida="dias de trabalho"
             formatar={numeroDecimal}
             linhas={[
-              { id: 'antes', rotulo: 'Antes das regras', valor: regras.dias_de_trabalho_antes, cor: 'var(--neutra)' },
-              { id: 'depois', rotulo: 'Com as regras', valor: regras.dias_de_trabalho },
+              { id: 'antes', rotulo: 'Só com mensagens automáticas', valor: regras.dias_de_trabalho_antes, cor: 'var(--neutra)' },
+              { id: 'depois', rotulo: 'Agora, com o agente', valor: regras.dias_de_trabalho },
             ]}
           />
         </Cartao>
       </div>
       <p className="nota">
         Fila inteira, só o que depende de uma pessoa logo de saída, a {numero(resumo.capacidade_dia)} casos por
-        dia. Antes das regras, o agente já mandava as mensagens com valor a recuperar. Não entram aqui{' '}
-        {plural(resumo.envio_automatico.para_pessoa, 'caso que já esperava', 'casos que já esperavam')} resposta:
-        o agente acompanha, e só volta para a fila o que precisar de uma pessoa.
+        dia. Os casos que aguardam o agente contam como do time.
+        {resumo.envio_automatico.para_pessoa > 0 &&
+          ` Não entram aqui ${plural(resumo.envio_automatico.para_pessoa, 'caso que já esperava', 'casos que já esperavam')} resposta: o acompanhamento é automático, e só volta para a fila o que precisar de uma pessoa.`}
       </p>
 
       {dias.length === 0 ? (
-        <p className="aviso">Nenhum reenvio ou refação sai automaticamente.</p>
+        <p className="aviso">A IA ainda não passou nenhum reenvio, refação ou reembolso nas travas: os casos aguardam o agente ou uma pessoa.</p>
       ) : (
         <>
           <section className="cartao">
@@ -121,7 +137,7 @@ function Conteudo({ resumo }: { resumo: Resumo }) {
               {regras.regras_ok && `no teto de ${dinheiroInteiro(regras.teto_por_dia)} `}fica para o dia seguinte.
             </p>
             <Tabela
-              nome="Liberados por dia do teto"
+              nome="Pedidos da IA por dia do teto"
               itens={dias}
               chave={(d) => String(d.dia)}
               colunas={[
@@ -156,8 +172,8 @@ function Conteudo({ resumo }: { resumo: Resumo }) {
 
       {regras.por_regra.length > 0 && (
         <Cartao
-          titulo={`Por que ${plural(regras.precisam_de_pessoa, 'caso ainda precisa', 'casos ainda precisam')} de uma pessoa`}
-          descricao="A regra que segurou cada caso, na fila inteira."
+          titulo={`O que mantém ${plural(regras.precisam_de_pessoa, 'caso', 'casos')} com o time`}
+          descricao="A primeira trava que barrou cada caso, ou a espera pelo agente, na fila inteira."
         >
           <Barras
             medida="casos"

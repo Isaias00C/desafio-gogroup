@@ -10,7 +10,7 @@ const ORIGEM_DA_CHANCE: Record<DetalheCaso['probabilidades']['cancelar_origem'],
 
 const diasUteis = (dias: number) => plural(dias, 'dia útil', 'dias úteis')
 
-/** A coluna da esquerda do popup: o caso, por que ficou com uma pessoa e o cliente. */
+/** A coluna da esquerda do caso aberto: o caso, por que ficou com uma pessoa e o cliente. */
 export default function CasoDados({ caso }: { caso: DetalheCaso }) {
   const { excecao, probabilidades: chance, risco } = caso
   return (
@@ -68,20 +68,22 @@ function Par({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 function PorQueFicouComVoce({ caso }: { caso: DetalheCaso }) {
   const { por_que_pessoa: p, cliente } = caso
-  const acimaDoLimite = p.custo_acao > p.limite_por_acao
+  // Reembolso tem limite próprio, e o caso que aguarda o agente ainda não passou pelas travas.
+  const semExplicacao = p.regra === 'aguardando_ia' || p.regra === 'reembolso_acima_do_limite'
+  const acimaDoLimite = !semExplicacao && p.custo_acao > p.limite_por_acao
   const explicacoes: string[] = []
   if (acimaDoLimite) {
     explicacoes.push(
-      `A ação custa ${dinheiro(p.custo_acao)}; o agente faz sozinho até ${dinheiro(p.limite_por_acao)} por ação.`,
+      `A ação custa ${dinheiro(p.custo_acao)}; a trava deixa sair sem aprovação até ${dinheiro(p.limite_por_acao)} por ação.`,
     )
   }
   if (p.regra === 'cliente_com_varias_excecoes') {
     const abertas = plural(cliente.excecoes_abertas, 'exceção aberta', 'exceções abertas')
     explicacoes.push(
-      `Este cliente tem ${abertas}. A partir de ${p.excecoes_por_cliente}, o agente não age sozinho` +
+      `Este cliente tem ${abertas}. A partir de ${p.excecoes_por_cliente}, as travas não deixam nada sair sozinho para ele` +
         (acimaDoLimite
           ? '.'
-          : `, mesmo com a ação abaixo do limite: ela custa ${dinheiro(p.custo_acao)} e o agente faz sozinho até ${dinheiro(p.limite_por_acao)}.`),
+          : `, mesmo com a ação abaixo do limite: ela custa ${dinheiro(p.custo_acao)} e o limite é ${dinheiro(p.limite_por_acao)}.`),
     )
   }
   return (

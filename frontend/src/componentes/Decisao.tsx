@@ -1,12 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { registrar, useAprovacoes, type Situacao } from '../aprovacoes.ts'
+import { RESPOSTAS, registrar, useAprovacoes, type Situacao } from '../aprovacoes.ts'
 import type { TipoPendencia } from '../tipos.ts'
-
-const RESPOSTAS: Record<Situacao, string> = {
-  aprovada: '✓ Você aprovou',
-  recusada: '✕ Você recusou',
-  assumida: '✓ Você assumiu',
-}
 
 type Props = {
   codigo: string
@@ -14,12 +8,10 @@ type Props = {
   acao: string
   /** Onde a resposta fica guardada. Os casos simulados usam uma chave própria. */
   chave: string
-  /** Texto do botão de assumir. Sem ele, um caso de assumir só diz "Para você assumir". */
-  textoAssumir?: string
 }
 
-/** A célula "Decisão" de um caso. Aprovar e recusar, ou assumir, ficam só neste navegador. */
-export default function Decisao({ codigo, tipo, acao, chave, textoAssumir }: Props) {
+/** O que fazer num caso. Aprovar e recusar ficam só neste navegador; os demais são do operador, sem escolha. */
+export default function Decisao({ codigo, tipo, acao, chave }: Props) {
   const registro = useAprovacoes()[chave]
   const resposta = registro?.decisao === acao ? registro.situacao : undefined
   const area = useRef<HTMLDivElement>(null)
@@ -32,7 +24,7 @@ export default function Decisao({ codigo, tipo, acao, chave, textoAssumir }: Pro
     area.current?.querySelector('button')?.focus()
   }, [resposta])
 
-  if (tipo === 'assumir' && !resposta && !textoAssumir) return <span className="para-assumir">Para você assumir</span>
+  if (tipo === 'assumir') return <span className="para-tratar">Para você tratar</span>
 
   function responder(situacao: Situacao | null) {
     respondeuAqui.current = true
@@ -48,11 +40,6 @@ export default function Decisao({ codigo, tipo, acao, chave, textoAssumir }: Pro
             Desfazer<span className="so-leitor"> {codigo}</span>
           </button>
         </>
-      ) : tipo === 'assumir' ? (
-        <button type="button" className="botao botao-principal" onClick={() => responder('assumida')}>
-          {textoAssumir}
-          <span className="so-leitor"> {codigo}</span>
-        </button>
       ) : (
         <>
           <button type="button" className="botao botao-principal" onClick={() => responder('aprovada')}>

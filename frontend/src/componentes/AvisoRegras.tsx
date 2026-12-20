@@ -9,7 +9,7 @@ export default function AvisoRegras() {
   return (
     <div className="alerta aviso-regras" role="alert">
       <p>
-        <strong>Nada que gaste dinheiro está saindo sozinho.</strong> As regras do agente não puderam ser lidas.
+        <strong>Nada que gaste dinheiro está saindo sozinho.</strong> As regras de automação não puderam ser lidas.
       </p>
       {dados.aviso && <p className="texto-livre">{dados.aviso}</p>}
     </div>

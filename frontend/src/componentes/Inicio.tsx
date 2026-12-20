@@ -1,10 +1,12 @@
 import { ABAS, PERFIS, primeiraAba, type PerfilId } from '../abas/lista.ts'
 import { juntar, useApi } from '../api.ts'
 import { dinheiroCurto, numero, plural } from '../formato.ts'
+import { useLiberadosHoje } from '../liberadosHoje.ts'
 import type { Pendencias, Resumo } from '../tipos.ts'
 import AntesDepois from './AntesDepois.tsx'
 import Consultado from './Consultado.tsx'
 import FaixaNumeros from './FaixaNumeros.tsx'
+import FeitoPelaIa from './FeitoPelaIa.tsx'
 import Link from './Link.tsx'
 import Termo from './Termo.tsx'
 
@@ -15,6 +17,7 @@ export default function Inicio() {
   const resumo = useApi<Resumo>('/api/resumo')
   // Só o total interessa aqui.
   const pendencias = useApi<Pendencias>('/api/pendencias?por_pagina=1')
+  const liberados = useLiberadosHoje()
   return (
     <div className="tela">
       <Consultado
@@ -36,11 +39,10 @@ export default function Inicio() {
                 ),
                 valor: dinheiroCurto(dados.valor_em_risco),
               },
-              { id: 'hoje', rotulo: 'Para uma pessoa hoje', valor: plural(hoje.total, 'caso', 'casos') },
+              { id: 'hoje', rotulo: 'Para uma pessoa tratar hoje', valor: plural(hoje.total, 'caso', 'casos') },
               {
                 id: 'liberados',
-                rotulo: 'Automático hoje',
-                classe: 'texto-feito',
+                rotulo: 'Passou nas travas hoje',
                 valor: (
                   <>
                     {plural(dados.envio_automatico.liberados_hoje, 'pedido', 'pedidos')}{' '}
@@ -53,8 +55,7 @@ export default function Inicio() {
               },
               {
                 id: 'envios',
-                rotulo: 'Mensagens do agente hoje',
-                classe: 'texto-feito',
+                rotulo: 'Mensagens da IA hoje',
                 valor: (
                   <>
                     {plural(dados.envio_automatico.enviados, 'mensagem', 'mensagens')}{' '}
@@ -65,10 +66,23 @@ export default function Inicio() {
                   </>
                 ),
               },
+              {
+                id: 'ia',
+                rotulo: (
+                  <>
+                    Executado pela IA hoje
+                    <Termo id="execucao" />
+                  </>
+                ),
+                classe: 'texto-feito',
+                valor: <FeitoPelaIa consulta={liberados} />,
+                nota: 'reenvios, refações e reembolsos',
+              },
             ]}
           />
         )}
       </Consultado>
+      {liberados.erro && <Consultado consulta={liberados}>{() => null}</Consultado>}
       {resumo.dados && <AntesDepois {...resumo.dados.automacao} />}
       <h2 className="titulo-escolha">Como você quer ver os pedidos?</h2>
       <ul className="escolhas">

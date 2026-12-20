@@ -19,6 +19,10 @@ export function useParametros(): URLSearchParams {
   return useMemo(() => new URLSearchParams(busca), [busca])
 }
 
+/** Número de página guardado na URL. Ausente ou inválido é a primeira. */
+export const paginaDe = (parametros: URLSearchParams, nome: string) =>
+  Math.max(1, Number.parseInt(parametros.get(nome) ?? '', 10) || 1)
+
 /** Vai para outro endereço da própria página, como um link. */
 export function abrirUrl(endereco: string) {
   window.history.pushState(null, '', endereco)

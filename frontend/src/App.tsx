@@ -11,7 +11,7 @@ import { data } from './formato.ts'
 import type { Resumo } from './tipos.ts'
 import { mudarUrl, useParametros } from './url.ts'
 
-// Parâmetros da antiga lista de pedidos. Um link com eles e sem `aba` cai no "Meu dia".
+// Parâmetros da antiga lista de pedidos. Um link com eles e sem `aba` cai em "Exceções em aberto".
 const DA_LISTA = [
   ...['ver', 'pedido', 'busca', 'ordenar', 'direcao', 'pagina', 'por_pagina'],
   ...['tipo', 'status', 'marca', 'transportadora', 'uf', 'decisao'],
@@ -22,7 +22,9 @@ export default function App() {
   const pedida = parametros.get('aba')
   const linkAntigo = pedida ? ABAS_ANTIGAS.includes(pedida) : DA_LISTA.some((nome) => parametros.has(nome))
   // Sem aba na URL, fica a tela de escolha. O perfil é o da aba aberta.
-  const atual = ABAS.find((aba) => aba.id === (linkAntigo ? 'dia' : pedida))
+  // A lista "Com o agente de IA" saiu de "Exceções em aberto" para "Exceções tratadas".
+  const listaDoAgente = pedida === 'dia' && parametros.get('lista') === 'agente'
+  const atual = ABAS.find((aba) => aba.id === (linkAntigo ? 'dia' : listaDoAgente ? 'ia' : pedida))
   const abas = ABAS.filter((aba) => aba.perfil === atual?.perfil)
   // Um perfil com uma tela só dispensa as abas.
   const comAbas = abas.length > 1
@@ -34,9 +36,13 @@ export default function App() {
     mudarUrl({ ...Object.fromEntries(nomes.map((nome) => [nome, null])), aba: 'dia' }, 'substituir')
   }, [linkAntigo])
 
+  useEffect(() => {
+    if (listaDoAgente) mudarUrl({ aba: 'ia', lista: null }, 'substituir')
+  }, [listaDoAgente])
+
   function abrir(id: string) {
     if (id === atual?.id) return
-    const daAba = ['pagina', 'pag_sim', 'pag_agente', 'lista', 'aprovacao', 'grupo', 'dia_teto', 'pag_lib', 'caso']
+    const daAba = ['pagina', 'pag_sim', 'pag_agente', 'lista', 'aprovacao', 'grupo', 'dia_teto', 'pag_lib', 'caso', 'trava', 'situacao', 'pag_ia']
     mudarUrl({ ...Object.fromEntries(daAba.map((nome) => [nome, null])), aba: id })
   }
 

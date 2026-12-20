@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRevisaoDasAnalises } from './andamento.ts'
 
 export type Consulta<T> = {
   dados?: T
@@ -37,17 +38,23 @@ async function pedir<T>(caminho: string): Promise<T> {
 const ultimas = new Map<string, unknown>()
 // Pedidos ainda sem resposta, para dois componentes não buscarem a mesma coisa ao mesmo tempo.
 const emCurso = new Map<string, Promise<unknown>>()
+/** A revisão das análises que os pedidos em curso refletem. */
+let revisaoBuscada = 0
 
 function buscar<T>(caminho: string): Promise<T> {
   let promessa = emCurso.get(caminho)
   if (!promessa) {
-    promessa = pedir(caminho)
+    const nova: Promise<unknown> = pedir(caminho)
       .then((dados) => {
-        ultimas.set(caminho, dados)
+        // Uma resposta pedida antes de uma análise terminar não passa por cima da mais nova.
+        if (emCurso.get(caminho) === nova) ultimas.set(caminho, dados)
         return dados
       })
-      .finally(() => emCurso.delete(caminho))
-    emCurso.set(caminho, promessa)
+      .finally(() => {
+        if (emCurso.get(caminho) === nova) emCurso.delete(caminho)
+      })
+    promessa = nova
+    emCurso.set(caminho, nova)
   }
   return promessa as Promise<T>
 }
@@ -57,17 +64,35 @@ export function useApi<T>(caminho: string): Consulta<T> {
   const [tentativa, setTentativa] = useState(0)
   const [resposta, setResposta] = useState<{ chave: string; dados?: T; erro?: string; status?: number }>({ chave: '' })
   const chave = `${tentativa} ${caminho}`
+  const revisao = useRevisaoDasAnalises()
+  const revisaoAnterior = useRef(revisao)
 
   useEffect(() => {
     let valida = true
+    if (revisaoBuscada !== revisao) {
+      revisaoBuscada = revisao
+      emCurso.clear()
+    }
+    // Atualização por análise terminada: a chave não muda, então a tela não volta a "carregando".
+    const silenciosa = revisaoAnterior.current !== revisao
+    revisaoAnterior.current = revisao
     buscar<T>(caminho).then(
       (dados) => valida && setResposta({ chave, dados }),
-      (erro: unknown) => valida && setResposta({ chave, erro: textoDoErro(erro), status: statusDoErro(erro) }),
+      (erro: unknown) => {
+        if (!valida) return
+        const status = statusDoErro(erro)
+        setResposta((antes) =>
+          // Se a atualização silenciosa falha, fica o que já estava na tela. 404 é caso que saiu.
+          silenciosa && status !== 404 && antes.chave === chave && antes.dados !== undefined
+            ? antes
+            : { chave, erro: textoDoErro(erro), status },
+        )
+      },
     )
     return () => {
       valida = false
     }
-  }, [caminho, chave])
+  }, [caminho, chave, revisao])
 
   const carregando = resposta.chave !== chave
   return {

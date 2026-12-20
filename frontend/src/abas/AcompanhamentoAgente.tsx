@@ -17,7 +17,7 @@ export default function AcompanhamentoAgente() {
   const consulta = useApi<Acompanhamento>('/api/acompanhamento?por_pagina=1')
   return (
     <div className="tela">
-      <h2 className="titulo-dia">Acompanhamento do agente</h2>
+      <h2 className="titulo-dia">Acompanhamento dos casos</h2>
       <Consultado consulta={consulta} altura="40rem" vazio={(d) => d.total_casos === 0 || d.dias.length === 0}>
         {(dados) => <Conteudo dados={dados} />}
       </Consultado>
@@ -42,14 +42,14 @@ function Conteudo({ dados }: { dados: Acompanhamento }) {
       <p className="alerta">
         <strong>Isto é uma simulação</strong>
         <Termo id="simulacao" /> de {numero(fim.dia)} dias úteis
-        <Termo id="diaUtil" />, a partir de {data(dados.dias[0].data)}. Nenhuma mensagem ou reenvio sai de
-        verdade, e mensagem enviada não é caso resolvido
+        <Termo id="diaUtil" />, a partir de {data(dados.dias[0].data)}. Aqui a regra decide cada passo, e a IA só
+        lê respostas. Nenhuma mensagem ou reenvio sai de verdade, e mensagem enviada não é caso resolvido
         <Termo id="resolvido" />.
       </p>
 
       <section className="cartao">
         <p className="chamada">
-          <strong>{plural(dados.total_casos, 'caso', 'casos')}</strong> que o agente conduz
+          <strong>{plural(dados.total_casos, 'caso', 'casos')}</strong> em acompanhamento automático
           <Termo id="acompanhamento" />. No dia {numero(fim.dia)} da simulação ({data(fim.data)}):
         </p>
         <div className="partes partes-grande" aria-hidden="true">
@@ -78,12 +78,12 @@ function Conteudo({ dados }: { dados: Acompanhamento }) {
           cor="var(--atencao)"
           linhas={[
             { id: 'aprovar', rotulo: 'Para aprovar', quantidade: aprovar },
-            { id: 'assumir', rotulo: 'Para assumir', quantidade: assumir },
+            { id: 'assumir', rotulo: 'Para tratar', quantidade: assumir },
           ]}
         >
           {comPessoas > 0 && (
             <p>
-              <Link href="?aba=dia&lista=simulacao">Ver estes casos no Meu dia</Link>
+              <Link href="?aba=dia&lista=simulacao">Ver estes casos em Exceções em aberto</Link>
             </p>
           )}
         </Situacao>
@@ -117,7 +117,7 @@ function Conteudo({ dados }: { dados: Acompanhamento }) {
       <Reenvios dados={dados} />
 
       <div className="dupla">
-        <Cartao titulo="O que o agente fez" descricao={`Passos dados até ${data(fim.data)}.`}>
+        <Cartao titulo="Passos na simulação" descricao={`Decididos pela regra, até ${data(fim.data)}.`}>
           {passos.length === 0 ? (
             <p>Nada até aqui.</p>
           ) : (
@@ -149,11 +149,11 @@ function Reenvios({ dados }: { dados: Acompanhamento }) {
     >
       <p>
         {quantidade === 0 ? (
-          'O agente não reenviou nenhum pedido automaticamente.'
+          'A regra não liberou nenhum reenvio.'
         ) : (
           <>
-            A transportadora deu a carga como extraviada e o agente reenviou{' '}
-            <strong>{plural(quantidade, 'pedido', 'pedidos')}</strong> sozinho, com{' '}
+            A transportadora deu a carga como extraviada e a regra liberou o reenvio de{' '}
+            <strong>{plural(quantidade, 'pedido', 'pedidos')}</strong>, com{' '}
             <strong>{dinheiroInteiro(gasto)}</strong> de gasto.
           </>
         )}

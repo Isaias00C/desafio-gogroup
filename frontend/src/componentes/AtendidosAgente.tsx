@@ -1,50 +1,61 @@
 import { useRef } from 'react'
 import type { Consulta } from '../api.ts'
+import { numero, plural } from '../formato.ts'
 import type { CasoAtendido, CasosAtendidos, Origem } from '../tipos.ts'
 import { mudarUrl } from '../url.ts'
 import Consultado from './Consultado.tsx'
+import ExecucaoDoCaso from './ExecucaoDoCaso.tsx'
+import IndicadorIA, { AnalisadosIA } from './IndicadorIA.tsx'
 import Paginacao from './Paginacao.tsx'
 import TabelaCasos, { type Coluna } from './TabelaCasos.tsx'
 import Termo from './Termo.tsx'
 
-const LEITURAS: Record<Origem, { rotulo: string; classe: string }> = {
-  ia: { rotulo: 'Agente de IA', classe: 'etiqueta-ia' },
-  regra: { rotulo: 'Regra', classe: 'etiqueta-neutra' },
+const LEITURAS: Record<Origem, string> = {
+  ia: 'Resposta lida pela IA',
+  regra: 'Andou só por regra',
 }
 
 const colunas: Coluna<CasoAtendido>[] = [
   { id: 'codigo', titulo: 'Código', celula: (c) => c.order_id },
-  { id: 'acao', titulo: 'Ação', celula: (c) => c.acao_rotulo },
-  { id: 'situacao', titulo: 'Situação', celula: (c) => c.situacao_rotulo },
   {
-    id: 'passo',
-    titulo: 'Último passo',
-    celula: (c) =>
-      // Em caso encerrado, o passo só repetiria a situação.
-      c.estado === 'encerrado'
-        ? null
-        : (c.ultimo_passo_rotulo ?? (
-            <>
-              <span aria-hidden="true">—</span>
-              <span className="so-leitor">Nenhum passo ainda</span>
-            </>
-          )),
+    id: 'acao',
+    titulo: 'Ação',
+    celula: (c) => (
+      <>
+        {c.acao_rotulo}
+        <IndicadorIA analise={c.analise_ia} />
+      </>
+    ),
   },
   {
-    id: 'leitura',
+    id: 'execucao',
+    titulo: 'O que o agente fez',
+    celula: (c) => <ExecucaoDoCaso pedido={c.order_id} execucao={c.execucao} />,
+  },
+  {
+    id: 'situacao',
     titulo: (
       <>
-        Leitura
+        Na simulação
         <Termo id="leituraDoCaso" />
       </>
     ),
-    celula: (c) => <span className={`etiqueta ${LEITURAS[c.leitura].classe}`}>{LEITURAS[c.leitura].rotulo}</span>,
+    celula: (c) => (
+      <>
+        {c.situacao_rotulo}
+        {/* Em caso encerrado, o passo só repetiria a situação. */}
+        {c.estado !== 'encerrado' && c.ultimo_passo_rotulo && (
+          <small className="caso-regra">Último passo: {c.ultimo_passo_rotulo}</small>
+        )}
+        <small className="caso-regra">{LEITURAS[c.leitura]}</small>
+      </>
+    ),
   },
 ]
 
 type Props = { consulta: Consulta<CasosAtendidos>; pagina: number; porPagina: number }
 
-/** As exceções que o agente acompanha sozinho (simulado). Só para ver: não há o que decidir aqui. */
+/** As exceções que estão com o agente. Só para ver: não há o que decidir aqui. */
 export default function AtendidosAgente({ consulta, pagina, porPagina }: Props) {
   const inicio = useRef<HTMLDivElement>(null)
 
@@ -57,10 +68,11 @@ export default function AtendidosAgente({ consulta, pagina, porPagina }: Props) 
   return (
     <div className="pilha" ref={inicio}>
       <p className="alerta">
-        <strong>É uma simulação.</strong> Nenhuma mensagem sai de verdade. A situação é a do último dia simulado.
+        <strong>Nada chega de verdade ao cliente, à transportadora ou ao CD:</strong> os envios são simulados ou de
+        teste. A coluna “Na simulação” mostra o último dia simulado.
       </p>
       <Consultado consulta={consulta} altura="30rem">
-        {({ total, itens }) => {
+        {({ total, itens, executados_pela_ia: executados, analisados_ia: analisados }) => {
           if (total === 0) return <p className="aviso">O agente não está acompanhando nenhum caso.</p>
           if (itens.length === 0) {
             return (
@@ -72,14 +84,19 @@ export default function AtendidosAgente({ consulta, pagina, porPagina }: Props) 
               </div>
             )
           }
-          // Sem nenhum passo para mostrar nesta página, a coluna sai.
-          const comPasso = itens.some((c) => c.estado !== 'encerrado' && c.ultimo_passo_rotulo)
           return (
             <div className="pilha">
+              {executados !== undefined && (
+                <p className="descricao">
+                  O agente de IA já enviou <strong>{numero(executados)}</strong> de{' '}
+                  {plural(total, 'caso', 'casos')} desta lista.
+                </p>
+              )}
+              <AnalisadosIA analisados={analisados} total={total} />
               <TabelaCasos
-                nome="Casos atendidos pelo agente de IA"
+                nome="Casos com o agente de IA"
                 classe="tabela-atendidos"
-                colunas={comPasso ? colunas : colunas.filter((c) => c.id !== 'passo')}
+                colunas={colunas}
                 itens={itens}
                 chave={(c) => c.order_id}
               />

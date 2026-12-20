@@ -20,7 +20,7 @@ const ATALHOS = [
 
 export default function VisaoGeral() {
   const resumo = useApi<Resumo>('/api/resumo')
-  // O botão do "Meu dia" mostra o mesmo total da lista de lá. Só o total interessa aqui.
+  // O botão de "Exceções em aberto" mostra o mesmo total da lista de lá. Só o total interessa aqui.
   const pendencias = useApi<Pendencias>('/api/pendencias?por_pagina=1')
   return (
     <div className="tela">
@@ -79,30 +79,30 @@ function Conteudo({ resumo, paraHoje }: { resumo: Resumo; paraHoje?: number }) {
             </>
           }
           recuperavel={comEnvio}
-          tratativas={`${numero(envio.tratativas_hoje)}, com ${plural(envio.enviados, 'mensagem', 'mensagens')} e ${numero(envio.liberados_hoje)} reenvios e refações automáticos`}
+          tratativas={`${numero(envio.tratativas_hoje)}, com ${plural(envio.enviados, 'mensagem', 'mensagens')} e ${numero(envio.liberados_hoje)} reenvios, refações e reembolsos da IA`}
           dias={envio.dias_de_fila}
           aprovacoes={envio.requer_aprovacao_time}
         />
       </div>
 
       <p className="nota">
-        Estimativa, com mensagens, reenvios e refações simulados.
+        Estimativa, com mensagens, reenvios, refações e reembolsos simulados.
         {envio.tratativas_hoje > hoje.pedidos &&
-          ' Inclui o estoque acumulado, e a diferença é do primeiro dia: o que sai sozinho não é dinheiro a mais, é recuperado mais cedo.'}{' '}
+          ' Inclui o estoque acumulado, e a diferença é do primeiro dia: o que é automático não é dinheiro a mais, é recuperado mais cedo.'}{' '}
         Ordem de chegada
         <Termo id="ordemChegada" />, sem automação: {dinheiroInteiro(hoje.recuperavel_ordem_chegada)}.
       </p>
       <p>
         <Link className="botao botao-principal" href="?aba=dia">
-          {paraHoje ? `Ver os casos de hoje no Meu dia (${numero(paraHoje)})` : 'Abrir o Meu dia'}
+          {paraHoje ? `Ver os casos de hoje em Exceções em aberto (${numero(paraHoje)})` : 'Abrir Exceções em aberto'}
         </Link>
       </p>
 
       <Cartao titulo="O que sobra para uma pessoa">
         <AntesDepois {...automacao} />
         <p>
-          {plural(automacao.liberados, 'reenvio ou refação sai', 'reenvios e refações saem')} automaticamente
-          (simulado), com {dinheiroInteiro(automacao.gasto)} de gasto.
+          A IA passou nas travas{' '}
+          {plural(automacao.liberados, 'reenvio, refação ou reembolso', 'reenvios, refações e reembolsos')}, com {dinheiroInteiro(automacao.gasto)} de gasto.
         </p>
       </Cartao>
 
@@ -149,7 +149,7 @@ function Conteudo({ resumo, paraHoje }: { resumo: Resumo; paraHoje?: number }) {
           </p>
           {envio.para_pessoa > 0 && (
             <p>
-              O agente acompanha{' '}
+              Ficam em acompanhamento automático{' '}
               <strong>{plural(envio.para_pessoa, 'caso que já esperava', 'casos que já esperavam')}</strong>{' '}
               resposta, sem ocupar o time. O valor recuperável deles,{' '}
               <strong>{dinheiroInteiro(envio.recuperavel_em_espera)}</strong>, fica fora da conta com automação

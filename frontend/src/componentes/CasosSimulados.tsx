@@ -13,7 +13,7 @@ import Termo from './Termo.tsx'
 type Props = { consulta: Consulta<Acompanhamento>; pagina: number; porPagina: number; voltar: string }
 
 /**
- * Casos que o agente passou para uma pessoa em dias simulados depois de 30/09.
+ * Casos que passaram a precisar de uma pessoa em dias simulados depois de 30/09.
  * Ficam à parte do que depende do operador hoje. A API manda uma página por vez.
  */
 export default function CasosSimulados({ consulta, voltar, ...paginacao }: Props) {
@@ -25,7 +25,7 @@ export default function CasosSimulados({ consulta, voltar, ...paginacao }: Props
   return (
     <>
       <p>
-        <Link href={voltar}>← Voltar para Meu dia</Link>
+        <Link href={voltar}>← Voltar para Exceções em aberto</Link>
       </p>
       <h2 className="titulo-dia" ref={titulo} tabIndex={-1}>
         Na simulação: casos que vão precisar de você
@@ -80,7 +80,7 @@ function Lista({ dados, pagina, porPagina }: { dados: Acompanhamento; pagina: nu
     },
     {
       id: 'decisao',
-      titulo: 'Decisão',
+      titulo: 'O que fazer',
       celula: (c) => (
         <Decisao codigo={c.order_id} tipo={c.tipo} acao={c.acao} chave={`simulacao:${c.order_id}`} />
       ),
@@ -93,7 +93,7 @@ function Lista({ dados, pagina, porPagina }: { dados: Acompanhamento; pagina: nu
     <div className="pilha" ref={inicio}>
       <p>
         <strong>{plural(total, 'caso', 'casos')}</strong>: {numero(aprovar)} para aprovar e {numero(assumir)} para
-        assumir.
+        tratar.
       </p>
       {dados.precisam_de_pessoa.length === 0 ? (
         <div className="aviso">

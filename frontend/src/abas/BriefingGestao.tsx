@@ -1,10 +1,12 @@
 import { useApi } from '../api.ts'
 import Cartao from '../componentes/Cartao.tsx'
 import Consultado from '../componentes/Consultado.tsx'
+import FeitoPelaIa from '../componentes/FeitoPelaIa.tsx'
 import Link from '../componentes/Link.tsx'
 import OrigemBriefing from '../componentes/OrigemBriefing.tsx'
 import Termo from '../componentes/Termo.tsx'
 import { dinheiroInteiro, numero, numeroDecimal, plural } from '../formato.ts'
+import { useLiberadosHoje } from '../liberadosHoje.ts'
 import type { Briefing } from '../tipos.ts'
 
 export default function BriefingGestao() {
@@ -20,6 +22,7 @@ export default function BriefingGestao() {
 function Painel({ briefing }: { briefing: Briefing }) {
   const { risco, fazer, feito } = briefing.numeros
   const maior = Math.max(...risco.gargalos.map((g) => g.valor_em_risco), 1)
+  const liberadosHoje = useLiberadosHoje()
   return (
     <div className="pilha">
       <div>
@@ -62,8 +65,8 @@ function Painel({ briefing }: { briefing: Briefing }) {
               <p className="parte-legenda">
                 <span>{numero(fazer.aprovar)} para aprovar</span>
                 <span>
-                  {numero(fazer.assumir)} para assumir
-                  <Termo id="aprovarAssumir" />
+                  {numero(fazer.assumir)} para tratar
+                  <Termo id="aprovarTratar" />
                 </span>
               </p>
             </>
@@ -75,10 +78,28 @@ function Painel({ briefing }: { briefing: Briefing }) {
         </section>
 
         <section className="cartao bloco">
-          <h3>O que o agente já fez</h3>
+          <h3>O que já foi feito</h3>
+          <p>
+            <span className="numero-grande">
+              <FeitoPelaIa consulta={liberadosHoje} />
+            </span>
+            com reenvio, refação ou reembolso executado pela IA hoje
+            <Termo id="execucao" />
+          </p>
+          {liberadosHoje.erro && <Consultado consulta={liberadosHoje}>{() => null}</Consultado>}
+          <p>
+            Passou nas travas hoje:{' '}
+            <strong>{plural(feito.liberados, 'reenvio, refação ou reembolso', 'reenvios, refações e reembolsos')}</strong>, com{' '}
+            {dinheiroInteiro(feito.gasto_liberado)} de gasto
+            <Termo id="liberado" />.
+          </p>
+          <p className="descricao">
+            Na simulação
+            <Termo id="simulacao" /> de {numero(feito.dias)} dias úteis:
+          </p>
           <dl className="trio">
             <div>
-              <dt>mensagens enviadas</dt>
+              <dt>mensagens automáticas</dt>
               <dd>{numero(feito.mensagens)}</dd>
             </div>
             <div>
@@ -90,19 +111,9 @@ function Painel({ briefing }: { briefing: Briefing }) {
               <dd>{numero(feito.resolvidos)}</dd>
             </div>
           </dl>
-          <p>
-            Automático hoje: <strong>{plural(feito.liberados, 'reenvio ou refação', 'reenvios e refações')}</strong>
-            , com {dinheiroInteiro(feito.gasto_liberado)} de gasto
-            <Termo id="liberado" />.
-          </p>
-          <p className="descricao">
-            Simulação
-            <Termo id="simulacao" /> de {feito.dias} dias úteis. Mensagens, reenvios e respostas não são de
-            verdade.
-          </p>
           <p className="ligacoes">
             <Link href="?aba=acompanhamento">Ver dia a dia</Link>
-            <Link href="?aba=liberados">Ver o que sai automaticamente</Link>
+            <Link href="?aba=liberados">Ver o que a IA faz sem aprovação</Link>
           </p>
         </section>
       </div>

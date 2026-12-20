@@ -82,18 +82,96 @@ export type DiaDoTeto = { dia: number; data: string; quantidade: number; gasto: 
 
 export type Saude = { status: string; regras: 'ok' | 'invalidas'; aviso?: string }
 
+/** O que o agente de IA já executou num caso. */
+export type Execucao = {
+  resultado: 'enviado' | 'passou_para_pessoa'
+  /** Instante no formato ISO. */
+  feito_em: string
+  envio: 'simulado' | 'teste' | null
+  destinatario: 'cliente' | 'transportadora' | 'cd' | null
+  assunto: string | null
+  texto: string | null
+  motivo: string | null
+}
+
+export type Confianca = 'alta' | 'media' | 'baixa'
+export type SituacaoAnalise = 'passou' | 'precisa_de_voce'
+export type TravaCurta = { codigo: string; rotulo: string }
+/** Uma trava do código, com o que foi medido no caso, na unidade da trava. */
+export type Trava = TravaCurta & { valor: number | null; limite: number | null }
+
+/**
+ * A análise da IA num caso, como vem nas listas. `passou` quer dizer que passou nas travas do código:
+ * nada foi enviado. Nas listas, `analise_ia` nula é caso que aguarda o agente.
+ */
+export type AnaliseResumida = {
+  situacao: SituacaoAnalise
+  confianca: Confianca | null
+  feito_em: string
+  /** Nulo quando a resposta da IA não passou na conferência. */
+  concorda_com_regra: boolean | null
+  travas?: TravaCurta[]
+}
+
+/** A análise no detalhe de um caso. */
+export type AnaliseIA = Omit<AnaliseResumida, 'travas'> & {
+  /** Nulos quando a resposta da IA não passou na conferência. */
+  acao: string | null
+  acao_rotulo: string | null
+  concorda_com_regra: boolean | null
+  /** O que a regra indica sem a IA. `acao_rotulo` do caso já é a decisão dela. */
+  acao_regra_rotulo: string
+  diagnostico: string | null
+  justificativa: string | null
+  travas: Trava[]
+  mensagem: MensagemPronta | null
+  provedor: string | null
+  modelo: string | null
+}
+
+/** `GET /api/analises`: o que a IA analisou. `contagem` e `travas` são do conjunto inteiro. */
+export type Analises = {
+  total: number
+  pagina: number
+  por_pagina: number
+  contagem: { analisados: number; passou: number; precisa_de_voce: number }
+  /** Ausente ou nula: a API não informa quando a IA rodou. */
+  ultima_rodada?: { quando: string; analisados_na_rodada: number } | null
+  travas: (TravaCurta & { casos: number })[]
+  itens: {
+    order_id: string
+    acao: string | null
+    acao_rotulo: string | null
+    situacao: SituacaoAnalise
+    /** Como o caso sairia sem uma pessoa. Nulo no que as travas barraram. */
+    como: 'mensagem' | 'acompanhamento' | 'registro' | 'reembolso' | 'encerramento' | null
+    confianca: Confianca | null
+    feito_em: string
+    travas: TravaCurta[]
+    justificativa: string | null
+    mensagem: MensagemPronta | null
+  }[]
+}
+
 export type Liberado = {
   order_id: string
+  analise_ia?: AnaliseResumida | null
   dia: number
   data: string
   acao: string
   acao_rotulo: string
   outra_impressora: boolean
+  /** Ausente ou nula: liberado pela regra e ainda não executado. */
+  execucao?: Execucao | null
 }
 
 export type Liberados = {
   simulado: boolean
   total: number
+  /** Quantos do conjunto filtrado (todas as páginas) a IA já enviou. */
+  executados_pela_ia?: number
+  /** Quantos da lista inteira têm análise da IA. */
+  analisados_ia?: number
   pagina: number
   por_pagina: number
   por_dia: DiaDoTeto[]
@@ -104,6 +182,7 @@ export type TipoPendencia = 'aprovar' | 'assumir'
 
 export type Pendencia = {
   order_id: string
+  analise_ia?: AnaliseResumida | null
   tipo: TipoPendencia
   acao: string
   acao_rotulo: string
@@ -118,6 +197,7 @@ export type Pendencia = {
 
 export type Pendencias = {
   total: number
+  analisados_ia?: number
   pagina: number
   por_pagina: number
   aprovar: number
@@ -133,6 +213,7 @@ export type MensagemPronta = { destinatario: string; assunto: string; texto: str
 /** O detalhe de um caso da lista de hoje (`/api/pendencias/{order_id}`). Só este traz dado de pedido e de cliente. */
 export type DetalheCaso = {
   order_id: string
+  analise_ia?: AnaliseIA | null
   tipo: TipoPendencia
   /** A ação da regra, a mesma da lista. */
   acao: string
@@ -208,6 +289,11 @@ export type DetalheCaso = {
     acao_rotulo: string
     justificativa: string
     origem: Origem
+    /**
+     * O agente recusou o caso (`origem: "ia"`) ou a conferência do código barrou o e-mail (`"regra"`).
+     * A ação é a que a regra tinha liberado, e a justificativa é o motivo.
+     */
+    passou_para_pessoa: boolean
     revisao_ia: Pendencia['revisao_ia']
     mensagem: MensagemPronta | null
   }
@@ -224,6 +310,7 @@ export type EstadoCaso =
 /** Uma exceção que o agente acompanha sozinho (simulado). Situação no último dia simulado. */
 export type CasoAtendido = {
   order_id: string
+  analise_ia?: AnaliseResumida | null
   acao: string
   acao_rotulo: string
   estado: Exclude<EstadoCaso, 'aguardando_aprovacao' | 'com_pessoa'>
@@ -231,9 +318,17 @@ export type CasoAtendido = {
   /** Nulo quando o agente ainda não deu um passo depois do envio. */
   ultimo_passo_rotulo: string | null
   leitura: Origem
+  execucao?: Execucao | null
 }
 
-export type CasosAtendidos = { total: number; pagina: number; por_pagina: number; itens: CasoAtendido[] }
+export type CasosAtendidos = {
+  total: number
+  analisados_ia?: number
+  executados_pela_ia?: number
+  pagina: number
+  por_pagina: number
+  itens: CasoAtendido[]
+}
 
 export type Acompanhamento = {
   simulado: boolean

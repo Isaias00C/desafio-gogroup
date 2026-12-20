@@ -1,9 +1,14 @@
 import { useSyncExternalStore } from 'react'
 
-// A resposta (aprovar, recusar ou assumir) fica só neste navegador: o link é público e sem login (ver docs/api.md).
+// A resposta (aprovar ou recusar) fica só neste navegador: o link é público e sem login (ver docs/api.md).
 
-export type Situacao = 'aprovada' | 'recusada' | 'assumida'
+export type Situacao = 'aprovada' | 'recusada'
 type Registro = { situacao: Situacao; decisao: string }
+
+export const RESPOSTAS: Record<Situacao, string> = {
+  aprovada: '✓ Você aprovou',
+  recusada: '✕ Você recusou',
+}
 type Registros = Record<string, Registro>
 
 const CHAVE = 'aprovacoes'
@@ -11,7 +16,11 @@ const CHAVE = 'aprovacoes'
 function ler(): Registros {
   try {
     const lido: unknown = JSON.parse(localStorage.getItem(CHAVE) ?? '{}')
-    return lido !== null && typeof lido === 'object' && !Array.isArray(lido) ? (lido as Registros) : {}
+    if (lido === null || typeof lido !== 'object' || Array.isArray(lido)) return {}
+    // Só entram aprovações e recusas: registros de outro tipo, de versões anteriores, são ignorados.
+    return Object.fromEntries(
+      Object.entries(lido as Registros).filter(([, r]) => r?.situacao === 'aprovada' || r?.situacao === 'recusada'),
+    )
   } catch {
     return {}
   }

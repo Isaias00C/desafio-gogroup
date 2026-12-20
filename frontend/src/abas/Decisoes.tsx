@@ -72,7 +72,7 @@ function Conteudo({ dados }: { dados: Dados }) {
             id: 'liberadas',
             rotulo: (
               <>
-                Liberadas pela regra
+                Feitas pela IA
                 <Termo id="liberado" />
               </>
             ),
@@ -105,7 +105,7 @@ function Conteudo({ dados }: { dados: Dados }) {
                 celula: (d) =>
                   d.requer_aprovacao ? (
                     <span className="etiqueta etiqueta-atencao etiqueta-quebra">
-                      {d.sem_aprovacao > 0 ? 'Aprovar o que não for liberado' : 'Precisa aprovar'}
+                      {d.sem_aprovacao > 0 ? 'Aprovar o que a IA não fizer' : 'Precisa aprovar'}
                     </span>
                   ) : (
                     <span className="etiqueta etiqueta-neutra">Não precisa</span>
@@ -127,7 +127,7 @@ function Conteudo({ dados }: { dados: Dados }) {
               },
               {
                 id: 'liberados',
-                titulo: 'Liberados',
+                titulo: 'Feitas pela IA',
                 numerica: true,
                 total: numero(soma('sem_aprovacao')),
                 celula: (d) => numero(d.sem_aprovacao),

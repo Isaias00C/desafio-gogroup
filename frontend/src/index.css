@@ -956,11 +956,6 @@ ul.lista {
   border-top: 1px solid var(--borda);
 }
 
-.tabela-casos .col-fila {
-  color: var(--texto-fraco);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Larguras só na tela larga: na estreita a linha vira bloco */
 
 @media (width > 52rem) {
@@ -972,38 +967,26 @@ ul.lista {
     padding-right: 1rem;
   }
 
-  .tabela-casos .col-fila {
-    width: 7%;
-  }
-
   .tabela-casos .col-codigo {
     width: 13%;
   }
 
-  .tabela-casos :is(.col-porque, .col-dia) {
+  .tabela-casos .col-dia {
     width: 15%;
   }
 
-  .tabela-casos .col-ia {
-    width: 11%;
+  .tabela-casos .col-situacao {
+    width: 24%;
   }
 
-  .tabela-casos :is(.col-situacao, .col-passo) {
-    width: 23%;
-  }
-
-  .tabela-casos .col-leitura {
-    width: 11%;
+  .tabela-casos .col-execucao {
+    width: 36%;
   }
 
   .tabela-casos .col-decisao {
     width: 29%;
     text-align: right;
   }
-}
-
-.revisao-ia {
-  color: var(--ia-texto);
 }
 
 .decisao {
@@ -1018,8 +1001,37 @@ ul.lista {
   min-height: 2.75rem;
 }
 
-.para-assumir {
+.para-tratar {
   color: var(--texto-fraco);
+}
+
+/* O que o agente de IA fez no caso, com a mensagem enviada recolhida */
+
+.execucao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.execucao details {
+  align-self: stretch;
+}
+
+.execucao summary {
+  padding: 0.625rem 0;
+  color: var(--acento);
+  cursor: pointer;
+}
+
+.execucao-mensagem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--ia-fundo);
+  color: var(--ia-texto);
 }
 
 .rodape-dia {
@@ -1092,7 +1104,7 @@ ul.lista {
     white-space: nowrap;
   }
 
-  .tabela-casos thead :is(.col-porque, .col-ia, .col-leitura) {
+  .tabela-casos thead .col-situacao {
     position: static;
     width: auto;
     height: auto;
@@ -1103,7 +1115,7 @@ ul.lista {
 
   /* Sem coluna à vista no cabeçalho, a primeira linha dispensa a divisória */
 
-  .tabela-casos thead:not(:has(.col-porque, .col-ia, .col-leitura)) + tbody tr:first-child {
+  .tabela-casos thead:not(:has(.col-situacao)) + tbody tr:first-child {
     border-top: 0;
   }
 
@@ -1111,9 +1123,9 @@ ul.lista {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'fila codigo porque'
+      '. codigo dia'
       'acao acao acao'
-      'ia ia ia'
+      'execucao execucao execucao'
       'decisao decisao decisao';
     align-items: center;
     gap: 0.25rem 0.625rem;
@@ -1125,29 +1137,16 @@ ul.lista {
     padding: 0;
   }
 
-  .tabela-casos tbody .col-fila {
-    grid-area: fila;
-  }
-
   .tabela-casos tbody .col-codigo {
     grid-area: codigo;
   }
 
-  .tabela-casos tbody :is(.col-porque, .col-dia) {
-    grid-area: porque;
+  .tabela-casos tbody .col-dia {
+    grid-area: dia;
   }
 
   .tabela-casos tbody .col-acao {
     grid-area: acao;
-  }
-
-  .tabela-casos tbody .col-ia {
-    grid-area: ia;
-  }
-
-  .tabela-casos tbody .col-ia::before {
-    content: 'IA: ';
-    color: var(--texto-fraco);
   }
 
   .tabela-casos tbody .col-decisao {
@@ -1158,36 +1157,23 @@ ul.lista {
   .tabela-atendidos tbody tr {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'codigo leitura'
+      'codigo codigo'
       'acao acao'
-      'situacao situacao'
-      'passo passo';
+      'execucao execucao'
+      'situacao situacao';
   }
 
   .tabela-casos tbody .col-situacao {
     grid-area: situacao;
   }
 
-  .tabela-casos tbody .col-passo {
-    grid-area: passo;
-  }
-
-  .tabela-casos tbody .col-leitura {
-    grid-area: leitura;
+  .tabela-casos tbody .col-execucao {
+    grid-area: execucao;
   }
 
   .tabela-casos tbody .col-situacao::before {
-    content: 'Situação: ';
+    content: 'Na simulação: ';
     color: var(--texto-fraco);
-  }
-
-  .tabela-casos tbody .col-passo::before {
-    content: 'Último passo: ';
-    color: var(--texto-fraco);
-  }
-
-  .tabela-casos tbody .col-passo:empty {
-    display: none;
   }
 
   .decisao {
@@ -1204,6 +1190,82 @@ ul.lista {
 
   .decisao strong + .botao {
     flex: 0 0 auto;
+  }
+}
+
+/* Exceções em aberto: uma linha por caso, que abre ao clique */
+
+.linha-abre {
+  cursor: pointer;
+}
+
+.linha-abre:hover {
+  background: var(--ia-fundo);
+}
+
+.abrir-caso {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (width > 52rem) {
+  .tabela-abertas .col-fila {
+    width: 7%;
+  }
+
+  .tabela-casos.tabela-abertas .col-codigo {
+    width: 15%;
+  }
+
+  .tabela-abertas .col-acao {
+    width: 22%;
+  }
+
+  .tabela-abertas .col-porque {
+    width: 21%;
+  }
+
+  .tabela-abertas .col-ia {
+    width: 11%;
+  }
+
+  .tabela-casos.tabela-abertas .col-decisao {
+    width: 24%;
+  }
+}
+
+@media (width <= 52rem) {
+  .tabela-abertas tbody tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'fila codigo ia'
+      'acao acao acao'
+      'porque porque porque'
+      'decisao decisao decisao';
+  }
+
+  .tabela-abertas tbody .col-fila {
+    grid-area: fila;
+  }
+
+  .tabela-abertas tbody .col-porque {
+    grid-area: porque;
+  }
+
+  .tabela-abertas tbody .col-ia {
+    grid-area: ia;
+  }
+
+  .tabela-abertas tbody .col-ia::before {
+    content: 'IA: ';
+    color: var(--texto-fraco);
   }
 }
 
@@ -1830,53 +1892,93 @@ main > .tela {
   text-underline-offset: 0.2em;
 }
 
-.tabela-casos tbody tr.linha-clicavel {
-  cursor: pointer;
+.fila-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
 }
 
-.tabela-casos tbody tr.linha-clicavel:hover {
-  background: var(--acento-fraco);
+.fila-marcas .analise-ia {
+  margin: 0;
+}
+
+.etiqueta-trava {
+  border-color: currentColor;
+  background: var(--atencao-fundo);
+  color: var(--atencao-texto);
+}
+
+/* O caso aberto, numa janela sobre a lista */
+
+.caso-aberto {
+  width: min(56rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--superficie);
+  color: inherit;
+}
+
+.caso-aberto[open] {
+  display: flex;
+}
+
+.caso-aberto::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+html:has(.caso-aberto[open]) {
+  overflow: hidden;
 }
 
 .caso-janela {
-  width: min(56.25rem, calc(100% - 1rem));
-  max-height: calc(100dvh - 1.5rem);
-  padding: 0;
-  border: 1px solid var(--borda-controle);
-  border-radius: 12px;
-  background: var(--superficie);
-  color: var(--texto);
-  text-align: left;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.caso-rolagem {
+  min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
 }
 
-.caso-janela::backdrop {
-  background: var(--veu);
-}
-
-.caso-janela :is(.botao, .decisao .botao) {
+.caso-aberto :is(.botao, .decisao .botao) {
   min-height: 2.75rem;
 }
 
-.caso-janela .aviso {
+/* O foco não pode parar debaixo do rodapé fixo. */
+
+.caso-aberto :is(button, summary, a, [tabindex]) {
+  scroll-margin-bottom: 9rem;
+}
+
+.caso-aberto .aviso {
   margin: 1.25rem;
 }
 
 .caso-topo {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  align-items: flex-start;
+  gap: 1rem;
   padding: 1rem 1.25rem 0.75rem;
   border-bottom: 1px solid var(--borda);
-  background: var(--superficie);
 }
 
-.caso-identificacao {
+.caso-fechar {
+  flex: none;
+  min-width: 2.75rem;
+}
+
+.caso-direita {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   min-width: 0;
 }
 
@@ -1887,7 +1989,7 @@ main > .tela {
   gap: 0.375rem 0.75rem;
 }
 
-.caso-linha h2 {
+.caso-linha h3 {
   font-size: 1.25rem;
   overflow-wrap: anywhere;
 }
@@ -1896,14 +1998,6 @@ main > .tela {
   margin-top: 0.25rem;
   color: var(--texto-fraco);
   font-size: 0.875rem;
-}
-
-.caso-fechar {
-  flex: none;
-  width: 2.75rem;
-  padding: 0;
-  font-size: 1.5rem;
-  line-height: 1;
 }
 
 .caso-corpo {
@@ -2065,6 +2159,97 @@ main > .tela {
   font-variant-numeric: tabular-nums;
 }
 
+/* A análise da IA: o indicador nas listas e o bloco no caso aberto */
+
+.analise-ia {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.caso-analise {
+  grid-column: 1 / -1;
+}
+
+.caso-analise .caso-sugestao-topo .analise-ia {
+  margin: 0;
+}
+
+.caso-motivo li + li {
+  margin-top: 0.375rem;
+}
+
+.caso-motivo li small {
+  display: block;
+  color: inherit;
+}
+
+.recolhido summary {
+  padding: 0.625rem 0;
+  color: var(--acento);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.legenda-analise {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  font-size: 0.875rem;
+}
+
+.analises {
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+
+.analises > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.analises > li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.analises-caso {
+  display: flex;
+  flex: 0 1 13rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.analises-porque {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.analises-porque .recolhido {
+  align-self: stretch;
+}
+
+.analises small {
+  color: var(--texto-fraco);
+}
+
+.analises .caso-mensagem small {
+  color: inherit;
+}
+
+.secao-agente {
+  padding-top: 1rem;
+  border-top: 1px solid var(--borda);
+}
+
 .caso-mensagem {
   padding: 0.75rem;
   border-radius: 8px;
@@ -2090,6 +2275,7 @@ main > .tela {
   gap: 0.5rem 1rem;
   padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--borda);
+  border-radius: 0 0 12px 12px;
   background: var(--superficie);
 }
 
@@ -2108,12 +2294,6 @@ main > .tela {
   font-size: 0.875rem;
 }
 
-.caso-em-breve {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 @media (width <= 40rem) {
   .caso-topo,
   .caso-rodape {
@@ -2130,7 +2310,38 @@ main > .tela {
   }
 }
 
+/* Agente analisando: círculo ao lado da linha do caso. */
+.analisando {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: 0.375rem;
+  vertical-align: middle;
+}
+
+.analisando-circulo {
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--ia);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .analisando-circulo {
+    border-style: dotted;
+    border-top-color: var(--ia);
+    animation: none;
+  }
+
   .carregado {
     transition: none;
   }
