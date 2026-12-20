@@ -1,0 +1,35 @@
+# A rodada diária da IA. O log deste repositório é público: o script só imprime contagens.
+# O agendamento só vale no branch padrão (main), e o GitHub pode atrasar alguns minutos.
+name: Rodada da IA
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # 08:17 em Brasília (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rodada-da-ia # duas rodadas ao mesmo tempo gravariam uma por cima da outra
+  cancel-in-progress: false
+
+jobs:
+  rodada:
+    name: Analisar pedidos
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked --no-dev --python 3.12
+      - name: Rodada
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: uv run --no-sync python -m scripts.rodada --blob
