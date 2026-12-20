@@ -325,7 +325,7 @@ O que está aqui vale sobre o texto acima quando houver diferença.
 
 ## Regra
 
-- O envio é **simulado**: nada sai e nada é gravado. É regra no código, sem IA, derivada da fila da regra. Uma investigação da IA depois não desfaz o envio nem muda o texto.
+- O envio é **simulado**. Esta etapa é só a regra, sem IA: "enviado" aqui quer dizer que a mensagem pode sair sem uma pessoa, e é disso que as contas partem. Quem escreve e manda é a IA (ver a oitava etapa). Uma investigação da IA depois não desfaz o que a regra liberou.
 - Candidato: está na fila (não é alarme falso), a regra decidiu uma das ações abaixo e o `valor_recuperavel` é maior que zero.
 - Candidato que já está esperando o destinatário vai para uma pessoa. Os demais são enviados.
 
@@ -593,7 +593,7 @@ Os casos que o agente conduz (envio automático e os que já esperavam resposta)
 
 ## De onde vem a IA
 
-O servidor não chama o modelo. Três scripts em `backend/scripts/` chamam, fora da página (`uv run python -m scripts.<nome>`, dentro de `backend/`):
+O servidor não chama o modelo. Quatro scripts em `backend/scripts/` chamam, fora da página (`uv run python -m scripts.<nome>`, dentro de `backend/`):
 
 | Script | O que gera | Onde guarda |
 | --- | --- | --- |
@@ -601,13 +601,13 @@ O servidor não chama o modelo. Três scripts em `backend/scripts/` chamam, fora
 | `redigir_briefing` | A redação do briefing, só com os totais | `backend/repositories/gerado_ia/briefing_ia.json` |
 | `investigar_lote` | As investigações dos pedidos da lista de hoje, os de aprovar e os de assumir | `investigacoes.json`, na pasta dos dados |
 
-No site publicado, o servidor lê `investigacoes.json` do Vercel Blob e não grava nada lá.
+No site publicado, o servidor lê `investigacoes.json`, `analises.json` e `andamento.json` do Vercel Blob e não grava nada lá.
 
 ---
 
 # Sexta etapa: regras do que o agente faz sozinho
 
-O que está aqui vale sobre o texto acima quando houver diferença. As regras estão em `backend/regras-do-agente.md`, e o código lê a tabela **Limites** desse arquivo ao iniciar. Reenvios e refações sem aprovação são **simulados**, como os envios, e a tela precisa dizer isso.
+O que está aqui vale sobre o texto acima quando houver diferença. As regras estão em `backend/agente/docs/regras-do-agente.md`, e o código lê a tabela **Limites** desse arquivo ao iniciar. Reenvios e refações sem aprovação são **simulados**, como os envios, e a tela precisa dizer isso.
 
 ## Conceitos
 
@@ -837,6 +837,7 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
     "acao": "reenviar", "acao_rotulo": "Reenviar o pedido",
     "justificativa": "Frase da regra, ou da IA se ela investigou",
     "origem": "regra",
+    "passou_para_pessoa": false,
     "revisao_ia": null,
     "mensagem": null
   }
@@ -860,8 +861,237 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
 | `opcoes` | Todas as ações possíveis, com custo e valor recuperável do cálculo. `escolhida` marca a de `acao` |
 | `outras_excecoes` | As outras exceções abertas do mesmo cliente, na ordem da fila, só com o que a decisão da regra diz. `na_lista_de_hoje` diz se estão entre os 150 do time |
 | `sugestao.origem` | `regra` quando só a regra decidiu; `ia` quando há investigação vigente do agente. Nesse caso `acao`, `justificativa` e `mensagem` são dele (a `acao` pode diferir da de cima: ver `revisao_ia.concorda`). O valor e o custo da ação sugerida estão em `opcoes` |
+| `sugestao.passou_para_pessoa` | `true` quando o agente não atendeu o caso e ele voltou para o time (`agente_passou` e `email_recusado`, ver a oitava etapa). Aí `acao` é a da **regra**, que a IA não executou: a tela não deve escrever "a IA sugere" essa ação |
 | `sugestao.revisao_ia` | `{"concorda": true, "confianca": "alta"}` ou `null`, como em `/api/pendencias` |
 | `sugestao.mensagem` | `{"destinatario": "cliente", "assunto": "...", "texto": "..."}` pronta para enviar, só quando há investigação vigente; senão `null` |
 
 - Nenhum número vem da IA: custo, valor recuperável, chances e risco saem do cálculo. A IA só escolhe a ação e escreve justificativa e mensagem, depois de conferidas pelo código.
 - A investigação vigente vem do script `investigar_lote`, que passa a investigar toda a lista de hoje (aprovar e assumir). Sem ela, `sugestao.mensagem` é `null`.
+
+---
+
+# Oitava etapa: o campo `execucao`
+
+O executor à parte (`executar_agente`) foi desligado: quem executa é a análise da IA depois das travas (ver "Décima primeira etapa"). O campo `execucao` continua, preenchido a partir dela.
+
+## Campos novos
+
+Cada item de `GET /api/acompanhamento/casos` e de `GET /api/liberados` ganha `execucao`, que é `null` enquanto a IA não tratou o caso:
+
+```json
+{
+  "execucao": {
+    "resultado": "enviado",
+    "feito_em": "2026-01-01T12:00:00Z",
+    "envio": "simulado",
+    "destinatario": "cd",
+    "assunto": "Reenvio do pedido GC0000001",
+    "texto": "...",
+    "motivo": null
+  }
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `resultado` | Sempre `enviado` |
+| `envio` | `simulado` |
+| `destinatario` | `cliente`, `transportadora` ou `cd` |
+| `assunto`, `texto` | O e-mail escrito pela IA |
+| `motivo` | Sempre `null` |
+
+- `execucao` só existe depois que a rodada registra o envio. E-mail que cita valor em reais ou dado do cliente não sai na lista (`execucao: null`).
+- As duas respostas têm `executados_pela_ia`: quantos itens do conjunto filtrado têm `execucao`. Em `/casos`, `enviados_fora_da_lista` conta os e-mails de casos que a simulação manda depois para uma pessoa.
+- Itens com `execucao` vêm primeiro; dentro de cada grupo vale a ordem de antes.
+- **Exceção à regra de não mostrar dado de pedido:** o `texto` e o `assunto` citam o número do pedido e podem citar produto, marca, datas e atraso (ao CD, também SKU, lote e centro).
+
+---
+
+# Nona etapa: a IA analisa cada pedido
+
+A análise manda na fila do site (ver "Décima primeira etapa"). Nenhum e-mail sai: o que passa nas travas é registrado como envio **simulado**.
+
+## Como funciona
+
+1. O código calcula o prazo, o risco e o custo de cada opção, como antes.
+2. A IA recebe tudo de um pedido numa chamada (`agente/analise.py`) e devolve `alarme_falso`, `diagnostico`, `acao` (só entre as opções do pedido), `justificativa`, `confianca` e `mensagem` (nula ao encerrar alarme falso).
+3. O código confere a resposta, com uma segunda chance.
+4. O código aplica as travas (`services/travas.py`, limites em `backend/agente/docs/regras-do-agente.md`). Caso barrado vai para um operador.
+
+Quem roda isso é a rodada diária (décima etapa) e o script `analisar_pedidos`. Este grava `analises.json` e `relatorio_analises.md` na pasta `dados/`. Com `--hoje`, analisa os casos da lista de `GET /api/pendencias`, na ordem, até `--maximo` novos; sem isso, uma amostra variada.
+
+## O que fica guardado por pedido
+
+O registro em `analises.json`:
+
+```json
+{
+  "resultado": "barrado",
+  "barrado_por": "trava",
+  "travas": [{ "codigo": "risco_alto", "rotulo": "O valor em risco passa do limite para sair sem uma pessoa.", "valor": 180.0, "limite": 150.0 }],
+  "como": null,
+  "acao": "reenviar",
+  "acao_regra": "reenviar",
+  "concorda_com_regra": true,
+  "alarme_falso": false,
+  "diagnostico": "...",
+  "justificativa": "...",
+  "confianca": "alta",
+  "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." },
+  "reprovada": false,
+  "recusas": [],
+  "provedor": "groq",
+  "modelo": "openai/gpt-oss-120b",
+  "tokens": { "entrada": 0, "saida": 0 },
+  "custo_usd": 0.0,
+  "feito_em": "2026-01-01T12:00:00Z",
+  "valor_em_risco": 180.0,
+  "valor_recuperavel": 0.0,
+  "custo_acao": 0.0
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `resultado` | `executado` (passou nas travas: a IA fez, com envio simulado), `barrado` (vai para um operador) ou `falhou` (o lote parou neste caso; é refeito na próxima vez) |
+| `barrado_por` | `trava`, `ia` (a única trava é a confiança baixa), `conferencia` (reprovada duas vezes), `cota` ou `falha` (só em `falhou`); `null` em `executado` |
+| `travas` | Todas as que pegaram o caso. `valor` e `limite` são `null` quando a trava não é numérica |
+| `como` | Só em `executado`: `mensagem`, `reembolso`, `encerramento`, `acompanhamento` (já esperava resposta: não manda outra) ou `registro` (a mensagem não compensa) |
+| `acao`, `diagnostico`, `justificativa`, `confianca`, `valor_recuperavel` | `null` quando a resposta foi reprovada |
+
+Códigos de trava: `ja_enviado` (o agente já mandou outra ação deste pedido), `texto_reprovado`, `risco_alto`, `reembolso_acima_do_limite`, `acima_do_limite`, `teto_do_dia`, `confianca_baixa`, `resposta_reprovada`, `mencao_juridica`, `cliente_com_varias_excecoes`, `em_analise`, `lote_bloqueado`, `so_atraso`, `segundo_reenvio`, `custa_mais`, `atraso_longo_sem_valor` e `regras_indisponiveis`.
+
+`sugestao.passou_para_pessoa` (sétima etapa) não depende desta.
+
+## A análise nas rotas
+
+O servidor nunca chama o modelo.
+
+- Só é servida a análise que ainda vale: feita sobre os mesmos fatos que o caso tem agora. A que falhou não conta.
+- As travas e a conferência de texto de agora são aplicadas na leitura. Se o texto reprovar, `situacao` vira `precisa_de_voce`, o campo reprovado (`diagnostico`, `justificativa` ou `mensagem`) vem `null` e `travas` ganha `texto_reprovado`.
+- `situacao`: `passou` (passou nas travas) ou `precisa_de_voce` (barrado). Se houve envio, está em `envio`, e é sempre simulado.
+- **Sem o arquivo** (como antes da primeira rodada), todo `analise_ia` é `null`, `analisados_ia` é 0 e `/api/analises` vem vazia.
+- Quando a resposta da IA foi reprovada duas vezes, há análise, mas `confianca`, `acao`, `acao_rotulo`, `concorda_com_regra`, `diagnostico`, `justificativa` e `mensagem` são `null`.
+
+### Nas listas
+
+Cada item de `GET /api/pendencias`, `/api/liberados` e `/api/acompanhamento/casos` ganha `analise_ia`, `null` se o caso não foi analisado:
+
+```json
+{ "analise_ia": { "situacao": "precisa_de_voce", "confianca": "alta", "feito_em": "2026-01-01T12:00:00Z", "concorda_com_regra": true, "travas": [{ "codigo": "risco_alto", "rotulo": "..." }] } }
+```
+
+A raiz das três respostas ganha `analisados_ia`: quantos casos da lista inteira (todas as páginas, com os filtros pedidos) têm análise.
+
+### No detalhe de um caso
+
+`GET /api/pendencias/{order_id}` ganha `analise_ia`, ou `null`:
+
+```json
+{
+  "analise_ia": {
+    "situacao": "precisa_de_voce",
+    "acao": "reenviar",
+    "acao_rotulo": "Reenviar o pedido",
+    "concorda_com_regra": true,
+    "diagnostico": "...",
+    "justificativa": "...",
+    "confianca": "alta",
+    "travas": [{ "codigo": "risco_alto", "rotulo": "...", "valor": 180.0, "limite": 150.0 }],
+    "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." },
+    "provedor": "groq",
+    "modelo": "openai/gpt-oss-120b",
+    "feito_em": "2026-01-01T12:00:00Z",
+    "envio": null
+  }
+}
+```
+
+## `GET /api/analises` (nova)
+
+Tudo o que a IA analisou, na ordem da fila. Parâmetros, todos opcionais: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` (1) e `por_pagina` (50, até 150).
+
+```json
+{
+  "total": 0,
+  "pagina": 1,
+  "por_pagina": 50,
+  "contagem": { "analisados": 0, "passou": 0, "precisa_de_voce": 0 },
+  "travas": [{ "codigo": "risco_alto", "rotulo": "...", "casos": 0 }],
+  "itens": [
+    {
+      "order_id": "GC0000001",
+      "acao": "reenviar",
+      "acao_rotulo": "Reenviar o pedido",
+      "situacao": "passou",
+      "como": "mensagem",
+      "confianca": "alta",
+      "feito_em": "2026-01-01T12:00:00Z",
+      "travas": [],
+      "justificativa": "...",
+      "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." },
+      "envio": { "modo": "simulado", "em": "2026-01-01T11:40:00Z" }
+    }
+  ],
+  "ultima_rodada": { "quando": "2026-01-01T11:40:00Z", "analisados_na_rodada": 0 }
+}
+```
+
+- `total` conta o que os filtros pegam; `contagem` e `travas` são sempre do conjunto inteiro.
+- `como` é `null` em `precisa_de_voce` (ver a tabela acima).
+- `envio`: `null` ou o registro do envio simulado. Só existe em caso que passou com `como` `mensagem` ou `reembolso`; nada sai de verdade.
+- `ultima_rodada`: `null` antes da primeira rodada diária. Não depende dos filtros.
+- A lista não leva valor em reais nem dado do cliente: a frase da justificativa que citar um deles é retirada (se não sobrar nenhuma, `null`), e a mensagem que citar um deles vem `null`. O detalhe do caso traz os dois inteiros.
+- **Como em `execucao`,** `mensagem` e `justificativa` citam o número do pedido e podem citar produto, marca, datas e atraso (ao CD, também SKU, lote e centro).
+
+## `GET /api/premissas`
+
+Ganha `valor_em_risco_para_pessoa`, `travas_da_ia`, `cota_do_groq` e `teto_do_claude`; `reembolso` muda de texto.
+
+---
+
+# Décima etapa: a rodada diária
+
+Uma vez por dia, perto das 8h de Brasília, o GitHub Actions ([rodada.yml](../.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`. Também dá para disparar à mão (Actions, "Rodada da IA", "Run workflow").
+
+1. Lê os pedidos e as análises no Vercel Blob privado.
+2. Analisa o que falta: primeiro os casos da lista de hoje, depois o resto da fila, até a cota do provedor. O que já foi analisado sobre os mesmos fatos é pulado.
+3. Aplica as travas e registra o envio **simulado** do que passou com mensagem ou reembolso, sem chamar o modelo de novo. Não repete o que já tem registro.
+4. Grava `analises.json` e `rodada.json` no Blob. O site lê os dois (relê a cada 60 s).
+
+O teto de R$ 5.000 soma os envios registrados no mesmo dia do calendário de Brasília, em todas as rodadas do dia. O que fica de fora por causa dele (`teto_do_dia`) é avaliado de novo no dia seguinte.
+
+Sem `--blob`, a mesma rodada usa a pasta `dados/`. O terminal mostra só contagens e por que parou (cota do dia ou segundos de espera pedidos), porque o log do repositório é público.
+
+A fila e os totais do site continuam vindo da regra.
+
+---
+
+# Décima primeira etapa: a IA manda
+
+O que está aqui vale sobre todo o texto acima quando houver diferença. Onde se lê que a **regra** libera, envia ou reenvia sozinha no dia, leia: a **análise da IA que passou nas travas**.
+
+| Caso | Na fila | `regra` | `decisao` |
+| --- | --- | --- | --- |
+| Passou nas travas | A IA fez: não ocupa o time. Mensagem conta em `envio_automatico`, reenvio, refação e reembolso em `/api/liberados` (dia 1), e os acompanhados na simulação | `null` | a da IA, origem `ia` |
+| Barrado | Vai para uma pessoa (`aprovar` se a ação gasta, senão `assumir`); `motivo` traz as travas | código da primeira trava | a da IA (a da regra, se a resposta foi reprovada) |
+| Sem análise (`analise_ia: null`) | Aguardando: ocupa lugar na fila do time e nada sai | `aguardando_ia` | a da regra |
+
+- A IA pode discordar da regra: a trava `discorda_da_regra` não existe mais. As demais valem sobre a ação que ela escolheu (valor em risco até R$ 150, reembolso até R$ 30, reenvio e refação até R$ 60, teto do dia).
+- A ordem e os totais de todas as rotas seguem essas decisões, com a mesma conta e a mesma capacidade na ordem de chegada. Alarme falso só sai da fila depois de a IA passar.
+- `acao` de `/api/liberados` pode ser `reembolsar`.
+- `sugestao` do popup, num caso analisado, é a da IA: `origem: "ia"`, com a justificativa e a mensagem dela.
+- Os códigos `agente_passou` e `email_recusado` deixaram de existir. `regra`, `por_regra` e `por_que_pessoa.regra` podem trazer qualquer código de trava ou `aguardando_ia`.
+- O que já foi enviado não volta para a fila. Uma análise nova que escolha outra ação vai para uma pessoa (`ja_enviado`).
+
+`analise_ia` de `GET /api/pendencias/{order_id}` traz também `acao_regra_rotulo` (texto): o rótulo da ação que a regra indica para o caso, sem a IA. Use este campo para "a regra indica"; `acao_rotulo` do caso já é a decisão da IA.
+
+Nos itens das listas, `analise_ia.concorda_com_regra` é `true`, `false` ou `null` (resposta reprovada). Na tela, as abas são "Exceções em aberto" e "Exceções tratadas".
+
+## `GET /api/analises/andamento` (nova)
+
+```json
+{ "pedidos": ["GC0000001"] }
+```
+
+Os pedidos que o agente está analisando agora, marcados pela rodada ou pelo `analisar_pedidos`. Vazia quando não há nenhum. Marca com mais de 5 minutos é ignorada. No site publicado, o servidor relê a marca a cada 10 s, mas o cache do Vercel Blob pode atrasá-la em até 60 s. O resultado de um caso pode aparecer depois que a marca some: a rodada envia as análises ao Blob de 10 em 10.
