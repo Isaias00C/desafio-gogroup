@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from repositories import briefing_json
 from repositories.andamento_json import Andamento
 from repositories.rodada_json import ArquivoDaRodada
-from services import analises_na_tela, briefing, premissas, respostas, simulacao
+from services import analises_na_tela, briefing, corrida, premissas, respostas, simulacao
 from services.analises_na_tela import AnalisesNaTela
 from services.causas import analisar_causas
 from services.fila import Excecao, montar_fila
@@ -207,6 +207,11 @@ def ler_briefing(fila: FilaDoSite) -> dict:
 @app.get("/api/decisoes")
 def decisoes(fila: FilaComIA) -> dict:
     return respostas.decisoes(fila)
+
+
+@app.get("/api/corrida")
+def corrida_ate_zerar(fila: FilaDoSite, leitor: Leitor) -> dict:
+    return corrida.correr(fila, carregar_regras(), leitor.custo_por_caso())
 
 
 @app.get("/api/impacto")

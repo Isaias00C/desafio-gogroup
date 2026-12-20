@@ -169,6 +169,12 @@ Gráficos da aba de decisões.
 }
 ```
 
+## GET /api/corrida
+
+A aba "Resultados": a fila antiga (ordem de chegada, só o time) contra o agente de IA mais o time, até as duas zerarem. O agente passa pela fila toda no primeiro dia. No caso já analisado (`analisados`) vale o desfecho real; no resto é projeção, com as travas atuais sobre a ação da regra.
+
+`casos`, `do_agente`, `do_time`, `capacidade_dia`, `dias_chegada`, `dias_agente` e `dias`: um item por dia, com `dia`, `chegada` e `agente`, cada um com `tratados`, `recuperado` e `perdido` (acumulados) `restam` e `em_risco` (a perda esperada dos casos ainda sem tratamento). Fora de `dias`, `atrasos_longos` (sem entrega há mais de 10 dias úteis), `clientes_alto_valor`, `custo_acoes` (igual nos dois lados), `lados` (`chegada` e `agente`, cada um com `horas_time`, `espera_media_dias`, `atrasos_longos_dia1`, `alto_valor_dia1` e `custo_ia_usd`, estimado ao preço do Haiku pela média de tokens das análises; nulo sem análises) e `chance_media` (`chegada` e `agente`, de 0 a 1) é a média da chance de cancelar no dia em que cada caso é tratado. `perdido` é o que a espera tirou: num atraso sem entrega, a chance de cancelar sobe pela tabela do desafio até o dia do tratamento, e a diferença sai de `recuperado`.
+
 ## GET /api/impacto
 
 Nossa fila comparada com a ordem de chegada. `curva` tem um ponto por dia de trabalho, com o valor acumulado.
@@ -315,7 +321,7 @@ Um pedido investigado passa a ter `origem: "ia"`, com a decisão, o custo e o va
 
 ## Aprovação
 
-Fica só no navegador de quem está usando (`localStorage`), porque o link é público e sem login. Aprovar não envia nada de verdade, e a tela precisa dizer isso. O caso aprovado sai de "Exceções em aberto" e aparece em "Exceções tratadas", só naquele navegador, com a opção de desfazer. O recusado continua em aberto.
+Fica só no navegador de quem está usando (`localStorage`), porque o link é público e sem login. Aprovar não envia nada de verdade, e a tela precisa dizer isso. O caso aprovado sai de "Exceções em aberto" e aparece em "Exceções tratadas" como tratado pelo operador, só naquele navegador (os do agente são `/api/analises?situacao=passou`), com a opção de desfazer. O recusado continua em aberto.
 
 ---
 

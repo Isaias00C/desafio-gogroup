@@ -303,8 +303,11 @@ def listar(p: Premissas = PADRAO, regras: Regras | None = None) -> list[dict[str
         *_do_acompanhamento(),
         *_dos_modelos(),
         _item(
-            "valor_no_tempo", "Valor recuperável ao longo dos dias", "Não muda com a espera", "nossa",
-            "Tudo é calculado com a situação de 30/09/2026, embora os atrasos piorem com a espera.",
+            "valor_no_tempo", "Valor recuperável ao longo dos dias",
+            "Na corrida até zerar, cai com a espera nos atrasos sem entrega", "nossa",
+            "A chance de cancelar sobe pela tabela do desafio até o dia do tratamento, e a diferença sobre o "
+            "valor do pedido sai do recuperável, sem passar do que o caso recuperaria. Os outros tipos não têm "
+            "tabela e não mudam. O resto do site usa a situação de 30/09/2026.",
         ),
     ]
 

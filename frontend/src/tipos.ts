@@ -423,29 +423,36 @@ export type Decisoes = {
   origem: Record<Origem, number>
 }
 
-export type PontoCurva = {
-  dia: number
-  pedidos: number
-  nossa_fila: number
-  ordem_chegada: number
-  nossa_fila_com_envio: number
-}
-
-type Resultado = { tratativas: number; recuperavel: number }
-
-export type Impacto = {
-  comparacao: { ordem: 'chegada' | 'nossa'; rotulo: string; sem_envio: Resultado; com_envio: Resultado }[]
-  curva: PontoCurva[]
-  hoje_por_tipo: { tipo: string; rotulo: string; nossa_fila: number; ordem_chegada: number }[]
-  cenarios: {
-    nome: string
-    descricao: string
-    nossa_fila: number
-    ordem_chegada: number
-    ganho: number
-    nossa_fila_com_envio: number
-    ordem_chegada_com_envio: number
-  }[]
+/** `GET /api/corrida`: os totais de cada dia são acumulados. */
+export type Corrida = {
+  capacidade_dia: number
+  casos: number
+  do_agente: number
+  do_time: number
+  analisados: number
+  dias_chegada: number
+  dias_agente: number
+  atrasos_longos: number
+  clientes_alto_valor: number
+  /** O mesmo gasto nos dois lados. */
+  custo_acoes: number
+  lados: Record<
+    'chegada' | 'agente',
+    {
+      horas_time: number
+      espera_media_dias: number
+      atrasos_longos_dia1: number
+      alto_valor_dia1: number
+      /** Estimativa; nula sem nenhuma análise para medir. */
+      custo_ia_usd: number | null
+    }
+  >
+  /** De 0 a 1, no dia em que cada caso é tratado. */
+  chance_media: Record<'chegada' | 'agente', number>
+  dias: ({ dia: number } & Record<
+    'chegada' | 'agente',
+    { tratados: number; recuperado: number; perdido: number; restam: number; em_risco: number }
+  >)[]
 }
 
 export type Causa = {

@@ -112,8 +112,7 @@ function Painel({ briefing }: { briefing: Briefing }) {
             </div>
           </dl>
           <p className="ligacoes">
-            <Link href="?aba=acompanhamento">Ver dia a dia</Link>
-            <Link href="?aba=liberados">Ver o que a IA faz sem aprovação</Link>
+            <Link href="?aba=resultados">Ver os resultados</Link>
           </p>
         </section>
       </div>

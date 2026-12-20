@@ -15,6 +15,7 @@ from services import fila_da_ia
 from services.analises import Analises, hoje_em_brasilia, montar_contexto
 from services.decisao import ROTULOS
 from services.fila import Excecao
+from services.premissas import PRECOS_POR_MILHAO
 from services.regras import Regras
 
 SEM_ANALISES: dict[str, dict] = {}
@@ -59,6 +60,14 @@ class AnalisesNaTela:
         self._execucoes = ArquivoDeExecucoes(executor.VERSAO)
         self._ultima: tuple | None = None  # (o que foi lido, o resultado)
         self._fila: tuple | None = None  # (análises, fila da regra, regras, a fila que sai delas)
+
+    def custo_por_caso(self) -> float | None:
+        """Em US$, a média dos tokens já gastos ao preço do Haiku, mesmo no que saiu de graça pelo Groq."""
+        usados = [g["tokens"] for g in self._analises.guardadas().values() if g.get("tokens")]
+        if not usados:
+            return None
+        entrada, saida = PRECOS_POR_MILHAO["claude-haiku-5-5"]
+        return sum(t["entrada"] * entrada + t["saida"] * saida for t in usados) / len(usados) / 1_000_000
 
     def aplicar(self, fila: tuple[Excecao, ...], regras: Regras) -> tuple[Excecao, ...]:
         """A fila com as decisões da IA: a mesma tupla enquanto nada muda."""

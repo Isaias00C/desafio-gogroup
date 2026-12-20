@@ -11,7 +11,7 @@ export default function AntesDepois(regras: Resumo['automacao']) {
         {!regras.regras_ok && 'Sem regras válidas, nada que gaste dinheiro sai sozinho. '}
         <strong>{numero(regras.precisam_de_pessoa)}</strong> casos estão na fila do time, contando os que aguardam o
         agente, o que dá <strong>{numeroDecimal(regras.dias_de_trabalho)} dias</strong> de trabalho do time.{' '}
-        <Link href="?aba=liberados">Ver o detalhe</Link>
+        <Link href="?aba=resultados">Ver os resultados</Link>
       </p>
     )
   }
@@ -22,7 +22,7 @@ export default function AntesDepois(regras: Resumo['automacao']) {
       <strong>{numero(regras.precisam_de_pessoa)}</strong>, e o trabalho do time de{' '}
       <strong>{numeroDecimal(regras.dias_de_trabalho_antes)}</strong> para{' '}
       <strong>{numeroDecimal(regras.dias_de_trabalho)} dias</strong>.{' '}
-      <Link href="?aba=liberados">Ver o que a IA faz sem aprovação</Link>
+      <Link href="?aba=resultados">Ver os resultados</Link>
     </p>
   )
 }

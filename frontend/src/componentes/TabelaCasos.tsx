@@ -3,7 +3,7 @@ import Analisando from './Analisando.tsx'
 
 /** `id` vira a classe `col-<id>`, que dá a largura e o lugar de cada célula na tela estreita. */
 export type Coluna<T> = {
-  id: 'fila' | 'codigo' | 'acao' | 'porque' | 'ia' | 'dia' | 'decisao' | 'situacao' | 'execucao'
+  id: 'fila' | 'codigo' | 'acao' | 'porque' | 'ia' | 'dia' | 'decisao' | 'execucao'
   titulo: ReactNode
   celula: (item: T) => ReactNode
 }
