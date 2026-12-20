@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from services import casos
+from services import analises_na_tela, casos
 from services.casos import Caso
 from services.decisao import ROTULOS
 from services.fila import Excecao, atender_um_dia, precisam_de_pessoa
@@ -222,12 +222,35 @@ def paginar(acompanhamento: dict, pagina: int = 1, por_pagina: int = 50) -> dict
     }
 
 
-def paginar_casos(acompanhamento: dict, pagina: int = 1, por_pagina: int = 50) -> dict:
-    """Os casos que o agente conduz sem depender de ninguém no último dia, na ordem da fila."""
-    itens = acompanhamento["atendidos_pelo_agente"]
+def paginar_casos(
+    acompanhamento: dict,
+    pagina: int = 1,
+    por_pagina: int = 50,
+    execucoes: Mapping[str, dict] | None = None,
+    analises: Mapping[str, dict] | None = None,
+) -> dict:
+    """Os casos conduzidos sem depender de ninguém no último dia: os que a IA executou e depois a fila."""
+    execucoes, analises = execucoes or {}, analises or {}
+    itens = [
+        {
+            **i,
+            "execucao": execucoes.get(i["order_id"]),
+            "analise_ia": analises_na_tela.no_item(analises.get(i["order_id"])),
+        }
+        for i in acompanhamento["atendidos_pelo_agente"]
+    ]
+    itens.sort(key=lambda i: i["execucao"] is None)  # estável: a ordem da fila vale dentro de cada grupo
+    # E-mails que já saíram de casos que a simulação manda depois para uma pessoa: não estão na lista.
+    fora = sum(
+        execucoes.get(i["order_id"], {}).get("resultado") == "enviado"
+        for i in acompanhamento.get("precisam_de_pessoa", [])
+    )
     inicio = (pagina - 1) * por_pagina
     return {
         "total": len(itens),
+        "executados_pela_ia": sum((i["execucao"] or {}).get("resultado") == "enviado" for i in itens),
+        "enviados_fora_da_lista": fora,
+        "analisados_ia": sum(i["analise_ia"] is not None for i in itens),
         "pagina": pagina,
         "por_pagina": por_pagina,
         "itens": itens[inicio : inicio + por_pagina],

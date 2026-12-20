@@ -9,8 +9,8 @@ import json
 import time
 from collections.abc import Callable
 
-from agente import cliente_groq
-from agente.cliente_groq import ChamadaInvalida, FalhaDoGroq, LimiteAtingido
+from agente.provedores import ChamadaInvalida, FalhaDoModelo, LimiteAtingido
+from agente.roteador import Roteador
 from agente.consultas import CONSULTAS
 from agente.fatos import descrever
 from agente.ferramentas import SO_REGISTRAR, montar_ferramentas
@@ -44,7 +44,7 @@ class Investigacao:
     ):
         self.excecao = excecao
         self.operacao = operacao
-        self.conversar = conversar or cliente_groq.conversar
+        self.conversar = conversar or Roteador()
         self.ferramentas = montar_ferramentas([opcao.acao for opcao in excecao.opcoes])
         self.limite = time.monotonic() + tempo_limite
         self.passos: list[dict[str, str]] = []
@@ -80,7 +80,7 @@ class Investigacao:
         except ChamadaInvalida:
             chamadas = []
         except (KeyError, IndexError, TypeError, AttributeError):
-            raise FalhaDoGroq from None
+            raise FalhaDoModelo from None
         if not chamadas:
             self._contar_falha()
             self.mensagens.append({"role": "user", "content": "Responda chamando uma das ferramentas, com JSON válido."})
@@ -111,18 +111,18 @@ class Investigacao:
         return None
 
     def _chamar(self, escolha: str | dict) -> dict:
-        """Uma chamada ao modelo. Se o Groq pedir uma espera que cabe no tempo, espera."""
+        """Uma chamada ao modelo. Se o provedor pedir uma espera que cabe no tempo, espera."""
         while True:
             restante = self.limite - time.monotonic()
             if restante <= 1:
-                raise FalhaDoGroq
+                raise FalhaDoModelo
             self.chamadas += 1
             try:
                 resposta = self.conversar(self.mensagens, self.ferramentas, escolha, restante)
             except LimiteAtingido as limite:
                 espera = limite.esperar_segundos
                 restante = self.limite - time.monotonic()
-                if espera is None or espera > restante - 10 or self.chamadas >= MAXIMO_DE_CHAMADAS:
+                if limite.diario or espera is None or espera > restante - 10 or self.chamadas >= MAXIMO_DE_CHAMADAS:
                     raise
                 time.sleep(espera)
                 continue

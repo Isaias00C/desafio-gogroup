@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app, obter_investigacoes, obter_operacao
+from main import app, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from services import fila as modulo_fila
 from services import respostas
 from services.operacao import Operacao
@@ -168,6 +168,7 @@ def test_cenarios_mantem_a_ordem_e_a_reserva(com_envio):
 
 def test_api_mostra_quem_entrou_e_quanto_custa(com_envio):
     app.dependency_overrides[obter_operacao] = lambda: Operacao(com_envio, {})
+    app.dependency_overrides[fila_da_ia] = fila_da_regra  # sem a camada da IA
     obter_investigacoes.cache_clear()
     try:
         resumo = client.get("/api/resumo").json()

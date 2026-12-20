@@ -1,10 +1,10 @@
-"""O arquivo `regras-do-agente.md`. Fica em `backend/` para ir junto na publicação."""
+"""O arquivo `agente/docs/regras-do-agente.md`. Fica dentro de `backend/` para ir junto na publicação."""
 
 from pathlib import Path
 
 from repositories.armazenamento import PASTA_BACKEND
 
-ARQUIVO = PASTA_BACKEND / "regras-do-agente.md"
+ARQUIVO = PASTA_BACKEND / "agente" / "docs" / "regras-do-agente.md"
 
 
 def ler_texto(caminho: Path | None = None) -> str | None:

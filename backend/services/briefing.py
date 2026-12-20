@@ -67,7 +67,7 @@ def _numeros_do_dia(fila: Sequence[Excecao], resumo: dict, acompanhamento: dict,
     """Os três blocos da tela: o que está em risco, o que há para fazer e o que o agente já fez."""
     envio = resumo["envio_automatico"]
     pessoa = dependem_de_pessoa(fila)
-    aprovar = sum(e.requer_aprovacao for e in pessoa)
+    aprovar = sum(e.pede_aprovacao for e in pessoa)
     # Estados no último dia simulado, mais os encerrados por motivo.
     motivos = {m["codigo"]: m["quantidade"] for m in acompanhamento["encerrados_por_motivo"]}
     fim = {**acompanhamento["dias"][-1], **motivos}

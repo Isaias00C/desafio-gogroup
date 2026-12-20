@@ -7,7 +7,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from main import app, calcular_operacao, obter_investigacoes, obter_operacao
+from main import app, calcular_operacao, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from repositories import briefing_json
 from services.fila import montar_fila
 from services.operacao import Operacao
@@ -18,7 +18,7 @@ client = TestClient(app)
 
 ROTAS = [
     "/api/health", "/api/resumo", "/api/pendencias", "/api/liberados", "/api/acompanhamento",
-    "/api/acompanhamento/casos", "/api/briefing",
+    "/api/acompanhamento/casos", "/api/analises/andamento", "/api/analises", "/api/briefing",
     "/api/decisoes", "/api/impacto", "/api/causas", "/api/premissas",
 ]
 # Marcas que não podem aparecer em nenhuma resposta.
@@ -66,6 +66,7 @@ def com_fila(criar_pedido):
     pedidos += [novo(90, "extravio", dias_atraso=20), novo(91, "endereco_divergente", status="aguardando_cliente")]
     fila = tuple(montar_fila(pedidos))
     app.dependency_overrides[obter_operacao] = lambda: Operacao(fila, {})
+    app.dependency_overrides[fila_da_ia] = fila_da_regra  # as contas das rotas, sem a camada da IA
     obter_investigacoes.cache_clear()
     yield fila
     app.dependency_overrides.clear()
@@ -125,7 +126,7 @@ def test_por_pedido_so_o_codigo_e_o_que_foi_decidido(com_fila, rota):
         itens = corpo["itens"]
         campos = {
             "order_id", "tipo", "acao", "acao_rotulo", "motivo", "regra", "reserva_atraso", "outra_impressora",
-            "revisao_ia",
+            "revisao_ia", "analise_ia",
         }
     else:
         itens = corpo["precisam_de_pessoa"]
@@ -138,7 +139,7 @@ def test_health():
     assert buscar("/api/health") == {"status": "ok", "regras": "ok"}
 
 
-@pytest.mark.parametrize("rota", [r for r in ROTAS if r not in ("/api/health", "/api/premissas")])
+@pytest.mark.parametrize("rota", [r for r in ROTAS if r not in ("/api/health", "/api/premissas", "/api/analises/andamento")])
 def test_sem_dados_responde_503_e_health_continua(monkeypatch, tmp_path, rota):
     monkeypatch.setenv("DADOS_DIR", str(tmp_path))
     calcular_operacao.cache_clear()
@@ -230,10 +231,9 @@ def test_casos_do_agente_completam_os_que_precisam_de_pessoa(com_fila):
     assert (atendidos["pagina"], atendidos["por_pagina"]) == (1, 150)
     assert atendidos["total"] == geral["total_casos"] - geral["precisam_de_pessoa_total"]["total"] == len(ids) > 0
     assert ids == [order_id for order_id in conduzidos if order_id not in com_pessoa]  # na ordem da fila
-    assert all(
-        set(i) == {"order_id", "acao", "acao_rotulo", "estado", "situacao_rotulo", "ultimo_passo_rotulo", "leitura"}
-        for i in atendidos["itens"]
-    )
+    campos = {"order_id", "acao", "acao_rotulo", "estado", "situacao_rotulo", "ultimo_passo_rotulo", "leitura"}
+    assert all(set(i) == campos | {"execucao", "analise_ia"} and i["execucao"] is None for i in atendidos["itens"])
+    assert atendidos["executados_pela_ia"] == 0
 
 
 def test_casos_do_agente_paginados(com_fila):

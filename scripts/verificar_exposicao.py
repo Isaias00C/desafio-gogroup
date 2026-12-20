@@ -13,6 +13,7 @@ ARQUIVOS_PROIBIDOS = {
     "enunciado do desafio": r"(^|/)enunciado[^/]*$",
     "planilha ou arquivo de dados": r"\.(csv|tsv|xlsx?|parquet|sqlite3?|db)$",
     "investigações da IA, com dados de pedidos": r"(^|/)investigacoes\.json$",
+    "e-mails do agente, com dados de pedidos": r"(^|/)execucoes\.json$",
     "arquivo de ambiente, com chaves": r"(^|/)\.env(?!\.example$)(\.[^/]*)?$",
     "chave privada": r"\.(pem|key|p12|pfx)$",
 }

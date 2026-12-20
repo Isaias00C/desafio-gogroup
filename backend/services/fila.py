@@ -42,6 +42,7 @@ class Excecao:
     impedimento_reenvio: str | None = "regras_indisponiveis"  # None: esse reenvio sai sozinho
     lugar_sem_envio: int = 0  # lugar na nossa fila quando o time trata tudo
     reserva_sem_envio: bool = False
+    travas_ia: tuple[str, ...] = ()  # por que a decisão da IA não saiu sozinha
 
     @property
     def ocupa_vaga(self) -> bool:
@@ -56,6 +57,11 @@ class Excecao:
     @property
     def requer_aprovacao(self) -> bool:
         return self.decisao.acao in REQUER_APROVACAO
+
+    @property
+    def pede_aprovacao(self) -> bool:
+        """A ação gasta dinheiro: se não saiu sozinha, alguém precisa aprovar."""
+        return self.requer_aprovacao
 
     @property
     def valor_recuperavel(self) -> float:
@@ -87,15 +93,7 @@ def montar_fila(
             raise ValueError(f"Ação {decisao.acao} não é possível para o pedido {pedido.order_id}.")
         avaliados.append(Excecao(pedido, risco, tuple(opcoes), decisao))
 
-    avaliados.sort(
-        key=lambda e: (
-            e.pedido.alarme_falso,
-            -e.valor_recuperavel,
-            -e.risco.total,
-            e.pedido.data_abertura,
-            e.pedido.order_id,
-        )
-    )
+    avaliados.sort(key=_por_prioridade)
     abertas = liberacao.excecoes_abertas(pedidos)
     marcados = []
     for ordem, e in enumerate(avaliados, start=1):
@@ -107,8 +105,21 @@ def montar_fila(
             )
             marcada = replace(marcada, reenvio=reenvio, impedimento_reenvio=barrado)
         marcados.append(marcada)
-    marcados = _distribuir_no_teto(marcados, regras)
+    return organizar(_distribuir_no_teto(marcados, regras))
 
+
+def _fora_da_fila(e: Excecao) -> bool:
+    """Alarme falso é encerrado sem ocupar o time, a não ser que dependa de alguma coisa."""
+    return e.pedido.alarme_falso and e.regra_pessoa is None
+
+
+def _por_prioridade(e: Excecao) -> tuple:
+    return (_fora_da_fila(e), -e.valor_recuperavel, -e.risco.total, e.pedido.data_abertura, e.pedido.order_id)
+
+
+def organizar(excecoes: Sequence[Excecao]) -> list[Excecao]:
+    """Ordena o que já está decidido e marcado: valor, reserva, posição e lista do dia."""
+    marcados = [replace(e, ordem_valor=ordem) for ordem, e in enumerate(sorted(excecoes, key=_por_prioridade), 1)]
     por_valor = na_fila(marcados)
     sem_envio = _intercalar_reserva(por_valor, _reserva_sem_automacao, lambda e: True)
     lugares = {e.pedido.order_id: (lugar, e.reserva_atraso) for lugar, e in enumerate(sem_envio, start=1)}
@@ -116,7 +127,7 @@ def montar_fila(
     for e in _intercalar_reserva(por_valor, entra_na_reserva, lambda e: e.ocupa_vaga):
         lugar, reservado = lugares[e.pedido.order_id]
         com_reserva.append(replace(e, lugar_sem_envio=lugar, reserva_sem_envio=reservado))
-    return _numerar(com_reserva) + [e for e in marcados if e.pedido.alarme_falso]
+    return _numerar(com_reserva) + [e for e in marcados if _fora_da_fila(e)]
 
 
 def _marcar(e: Excecao, abertas: int, regras: Regras) -> Excecao:
@@ -221,8 +232,8 @@ def _numerar(ordenadas: Sequence[Excecao]) -> list[Excecao]:
 
 
 def na_fila(excecoes: Sequence[Excecao]) -> list[Excecao]:
-    """Só o que ocupa o time: os alarmes falsos são encerrados em lote."""
-    return [e for e in excecoes if not e.pedido.alarme_falso]
+    """Tudo menos os alarmes falsos já encerrados."""
+    return [e for e in excecoes if not _fora_da_fila(e)]
 
 
 def sem_reserva(excecoes: Sequence[Excecao]) -> list[Excecao]:

@@ -14,13 +14,17 @@ O sistema **lê esta tabela**. Mude só a coluna Valor, mantendo os nomes e o je
 | --- | --- | --- |
 | limite_por_acao | R$ 60 | Custo máximo de um reenvio ou refação feito sem aprovação |
 | teto_por_dia | R$ 5.000 | Soma máxima, por dia, do que é feito sem aprovação |
+| limite_reembolso | R$ 30 | Reembolso máximo que a análise da IA deixa sair sem aprovação (seção 9) |
+| valor_em_risco_para_pessoa | R$ 150 | Na análise da IA, valor em risco acima disso vai para uma pessoa (seção 9) |
 | excecoes_por_cliente | 3 | Cliente com este número de exceções abertas, ou mais, vai para uma pessoa |
 | lote_bloqueado | APC-1067 L2607-B | Vazamento deste produto e lote não é reenviado sozinho |
 | impressora_com_falha | IMP-02 | Refação de falha desta impressora é produzida em outra |
 
 ## Como o agente trabalha
 
-A IA lê a resposta do cliente ou da transportadora e diz o que ela significa. O que acontece depois está nas tabelas deste arquivo. A IA não cria ações, não muda valores e não passa por cima de um limite.
+A IA analisa o pedido, escolhe a ação e escreve a mensagem (ver a seção 9). O código confere a resposta e aplica os limites: o que passa, a IA fez; o que é barrado vai para uma pessoa, com a recomendação dela. Nada sai sem análise.
+
+A IA também lê a resposta do cliente ou da transportadora e diz o que ela significa. O que acontece depois está nas tabelas deste arquivo. A IA não cria ações, não muda valores e não passa por cima de um limite.
 
 Para cada pedido, as regras são seguidas nesta ordem:
 
@@ -35,7 +39,7 @@ Para cada pedido, as regras são seguidas nesta ordem:
 | --- | --- |
 | Reenviar ou refazer até o limite por ação: o agente faz sozinho, se sobrar valor a recuperar e passar nas regras 2 e 3 | Em vigor |
 | Reenviar ou refazer acima do limite, ou quando custa mais do que se espera recuperar: pede aprovação | Em vigor |
-| Reembolso, de qualquer valor: sempre uma pessoa | Em vigor |
+| Reembolso na fila que o site mostra: sempre uma pessoa. Na análise da IA por pedido (seção 9): sai sozinho até o limite de reembolso | Em vigor |
 | Teto por dia nas ações sem aprovação. Primeiro as que mais recuperam; o resto fica com o agente para o dia seguinte | Em vigor |
 | Os reenvios feitos no acompanhamento (regra 6) contam no mesmo teto | Em vigor |
 | O que o agente faz sozinho não ocupa vaga do time (ver regra 8) | Em vigor |
@@ -118,6 +122,30 @@ Todas em vigor:
 | Se, depois de uma resposta ou do prazo vencido, o caso passar a precisar de uma pessoa, ele volta para a fila do time | Em vigor |
 | Quem volta entra pela mesma ordem de todos: até 30 vagas para os atrasos mais longos, depois o que mais recupera | Em vigor |
 | Um pedido não aparece duas vezes para o time | Em vigor |
+
+## 9. Análise da IA por pedido
+
+A IA analisa o pedido inteiro, numa chamada, e decide. Depois o código aplica as travas, e o caso barrado vai para uma pessoa. A decisão dela **manda na fila e nos totais do site**: o que passa nas travas, a IA fez; o que ainda não foi analisado aguarda e não sai sozinho.
+
+Uma rodada por dia, perto das 8h de Brasília, analisa o que falta. O que passa nas travas é registrado como enviado **simulado**: nenhum e-mail sai. O teto por dia soma todas as rodadas do mesmo dia.
+
+Vai para uma pessoa, em qualquer ação:
+
+- valor em risco (a perda esperada, não o valor pago) acima do limite;
+- confiança baixa;
+- outra ação de um pedido em que o agente já mandou alguma;
+- resposta reprovada duas vezes pela conferência do código;
+- menção a Procon, Reclame Aqui ou advogado;
+- arquivo de regras inválido.
+
+Também vai para uma pessoa, quando a ação gasta dinheiro (reenviar, refazer ou reembolsar):
+
+- reembolso acima do limite de reembolso; reenvio ou refação acima do limite por ação;
+- teto por dia estourado (aqui o caso não espera o dia seguinte);
+- cliente com muitas exceções, pedido em análise ou ação que custa mais do que recupera;
+- em reenvio e refação: lote bloqueado, só atraso ou rastreio parado, e segundo reenvio.
+
+Numa mensagem, valem as regras 4 e 5: quem já esperava resposta não recebe outra, o que não compensa fica registrado, e o atraso longo sem valor vai para uma pessoa.
 
 ## Números medidos
 

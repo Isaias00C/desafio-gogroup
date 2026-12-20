@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agente import instrucoes
-from main import app, obter_investigacoes, obter_operacao
+from main import app, fila_com_ia, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from repositories import regras_md
 from services import casos, envio_automatico, liberacao, premissas, respostas, simulacao
 from services import fila as modulo_fila
@@ -21,6 +21,8 @@ client = TestClient(app)
 REGRAS = Regras(
     limite_por_acao=60.0,
     teto_por_dia=5000.0,
+    limite_reembolso=30.0,
+    limite_valor_em_risco=150.0,
     excecoes_por_cliente=3,
     lotes_bloqueados=frozenset({("APC-1067", "L2607-B")}),
     impressora_com_falha="IMP-02",
@@ -34,6 +36,8 @@ Explicação.
 | --- | --- | --- |
 | limite_por_acao | R$ 60 | a |
 | teto_por_dia | R$ 5.000 | b |
+| limite_reembolso | R$ 30 | b |
+| valor_em_risco_para_pessoa | R$ 150 | b |
 | excecoes_por_cliente | 3 | c |
 | lote_bloqueado | APC-1067 L2607-B | d |
 | impressora_com_falha | IMP-02 | e |
@@ -66,6 +70,8 @@ def montar(*pedidos, regras=REGRAS):
 def usar(fila):
     fila = tuple(fila)
     app.dependency_overrides[obter_operacao] = lambda: Operacao(fila, {})
+    app.dependency_overrides[fila_da_ia] = fila_da_regra  # sem a camada da IA
+    app.dependency_overrides[fila_com_ia] = fila_da_regra
     obter_investigacoes.cache_clear()
     return fila
 
@@ -456,7 +462,9 @@ def test_lista_dos_liberados_so_traz_codigo_e_decisao(exemplo):
 
     assert (corpo["simulado"], corpo["total"]) == (True, 2)
     assert {i["order_id"]: i["outra_impressora"] for i in corpo["itens"]} == {"L1": True, "L2": False}
-    assert all(set(i) == {"order_id", "dia", "data", "acao", "acao_rotulo", "outra_impressora"} for i in corpo["itens"])
+    campos = {"order_id", "dia", "data", "acao", "acao_rotulo", "outra_impressora", "execucao", "analise_ia"}
+    assert all(set(i) == campos and i["execucao"] is None for i in corpo["itens"])
+    assert corpo["executados_pela_ia"] == 0
     for segredo in ("SEGREDO", "SECRET", "IMP-02", "987"):
         assert segredo not in resposta.text
     assert not {"custo", "valor", "gasto"} & {chave for item in corpo["itens"] for chave in item}

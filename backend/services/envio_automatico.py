@@ -1,7 +1,7 @@
-"""Mensagens que saem sozinhas, com envio simulado.
+"""Mensagens que podem sair sozinhas, com envio simulado.
 
-É regra no código, sem IA. Nada é enviado nem gravado: quem foi "enviado" sai da própria
-fila da regra.
+Aqui é só a regra, sem IA: `enviado` quer dizer que a mensagem pode sair sem uma pessoa, e
+o cálculo parte disso. No site, quem decide e manda é a análise da IA (`services.fila_da_ia`).
 """
 
 from services.pedidos import Pedido

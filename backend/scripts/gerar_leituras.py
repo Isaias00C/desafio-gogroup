@@ -6,11 +6,11 @@ modelo o texto do catálogo e a situação genérica, nunca dado de pedido.
 
 from datetime import UTC, datetime
 
-from agente import cliente_groq
 from agente import leituras as agente_leituras
-from agente.cliente_groq import FalhaDoGroq, LimiteAtingido, SemChave
 from agente.leituras import pedir_leitura
+from agente.provedores import FalhaDoModelo, LimiteAtingido, SemChave
 from agente.ritmo import CotaDoScript, Ritmo
+from agente.roteador import Medidor
 from repositories import leituras_json
 from services import leituras
 from utils.ambiente import carregar_env
@@ -57,19 +57,20 @@ def main() -> None:
     print(f"{len(prontas)} leituras prontas, {len(faltam)} a gerar", flush=True)
     try:
         for tipo, codigo in faltam:
-            leitura = pedir_leitura(ritmo, tipo, codigo)
+            medidor = Medidor(ritmo)
+            leitura = pedir_leitura(medidor, tipo, codigo)
             if leitura is None:
                 print(f"{tipo}/{codigo}: sem leitura válida", flush=True)
                 continue
             guardadas[f"{tipo}/{codigo}"] = {
                 **leitura,
                 "entrada": agente_leituras.assinatura(tipo, codigo),
-                "modelo": cliente_groq.modelo_atual(),
+                **medidor.registro(),
                 "gerado_em": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
             leituras_json.gravar(guardadas)
             print(f"{tipo}/{codigo}: {leitura['passo']} ({leitura['confianca']})", flush=True)
-    except (CotaDoScript, LimiteAtingido, FalhaDoGroq, SemChave) as erro:
+    except (CotaDoScript, LimiteAtingido, FalhaDoModelo, SemChave) as erro:
         print(f"Parou antes do fim: {type(erro).__name__}")
     print(ritmo.relatorio())
     relatar_acertos(leituras.vigentes(guardadas))

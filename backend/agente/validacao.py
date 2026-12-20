@@ -9,7 +9,7 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
-from agente.fatos import contradicoes, dias_em_aberto_citados
+from agente.fatos import contradicoes, descrever, dias_em_aberto_citados
 from services.decisao import REQUER_APROVACAO, ROTULOS
 from services.pedidos import Pedido
 from services.prazos import HOJE
@@ -73,6 +73,28 @@ SOLUCAO = re.compile(
     r"(?:devolver|devolução\s+d)\w*\s+(?:\w+\s+)?(?:valor|dinheiro)|você\s+(?:receberá|vai\s+receber))",
     re.IGNORECASE,
 )
+# Numa mensagem que sai sem ninguém revisar, a IA não oferece o que a regra não liberou.
+PROMESSA = re.compile(
+    r"\b(?:reembols\w*|estorn\w*|reenvi\w*|desconto\w*|cupo(?:m|ns)|gr[aá]tis|gratuit\w*|sem custo|garant\w*|"
+    r"indeniz\w*)",
+    re.IGNORECASE,
+)
+REEMBOLSO = re.compile(r"\b(?:reembols|estorn)\w*", re.IGNORECASE)
+# Os dados não dizem quando o rastreio parou: a data do registro não serve para isso.
+ULTIMA_ATUALIZACAO = re.compile(r"\b(?:atualiza\w+|movimenta\w+)\s+(?:\w+\s+){0,2}?(?:desde|há)\b", re.IGNORECASE)
+# O mesmo dito com "parado". "Atrasado desde" a data prometida é outra coisa, e é verdade.
+_SEM_ANDAR = r"\b(?:parad[oa]s?|parou|sem\s+(?:avan\w+|andamento|movimento)|não\s+avanç\w+)"
+_TEMPO = (
+    r"(?:(?:(?:mais|cerca)\s+de|quase|pelo\s+menos)\s+)?(?:(?!quanto\b)[\wÀ-ÿ]+\s+)?"
+    r"(?:dias?|semanas?|horas?|m[eê]s(?:es)?|tempo)\b"
+)
+_DESDE = rf"\b(?:desde\b(?!\s+quando)|(?:há|faz)\s+{_TEMPO})"
+PARADO_DESDE = re.compile(
+    rf"{_SEM_ANDAR}(?:\s+(?!atras)[\wÀ-ÿ-]+){{0,4}}?\s+{_DESDE}|"
+    # Na ordem inversa, só no começo da frase: "atrasado desde o dia tal e parado" não entra.
+    rf"(?:^|(?<=[.!?;:\n]))\s*{_DESDE}(?:(?!atras)[^.!?;:\n]){{0,40}}?{_SEM_ANDAR}",
+    re.IGNORECASE,
+)
 PERIODO = re.compile(
     r"\brecente(?:s|mente)?\b|"
     r"\bn?est[ea]\s+(?:mês|semana|ano)\b|\b(?:últim[oa]s?|próxim[oa]s?)\s+(?:(?!12\b)\d+\s+)?(?:dias?|semanas?|mês|meses)\b",
@@ -110,6 +132,30 @@ def _limpar(valor):
     return NOME_DE_CAMPO.sub(lambda nome: ROTULO_DO_CODIGO.get(nome[0], nome[0]), texto) if " " in texto else texto
 
 
+def validar_email(email: dict, acao: str, destinatario: str, pedido: Pedido, fatos: str) -> list[str]:
+    """O e-mail que a IA manda sozinha. `fatos` é tudo o que ela recebeu; o destinatário é o da regra."""
+    if email.get("destinatario") not in DESTINATARIOS:
+        return ["destinatario precisa ser cliente, transportadora ou cd"]
+    if not (_texto(email.get("assunto"), 150) and _texto(email.get("texto"), 1800)):
+        return ["o assunto precisa ter até 150 caracteres e o texto até 1800, nenhum dos dois vazio"]
+    texto = f"{email['assunto']}\n{email['texto']}"
+    erros = _validar_citacoes(texto, fatos) + contradicoes(texto, pedido)
+    reembolsa = acao == "reembolsar"  # quando a ação é reembolsar, dizer isso é o conteúdo do e-mail
+    oferta = REEMBOLSO.sub("", texto) if reembolsa else texto
+    promessa = PROMESSA.search(oferta) if destinatario == "cliente" else None
+    if promessa:
+        erros.append(f"a mensagem ao cliente não pode prometer nem oferecer nada ('{promessa[0]}')")
+    erros += _parado_sem_prova(texto)
+    return erros + _validar_mensagem(email, acao, pedido, fatos, destinatario, decidida=reembolsa)
+
+
+def _parado_sem_prova(texto: str) -> list[str]:
+    achado = ULTIMA_ATUALIZACAO.search(texto) or PARADO_DESDE.search(texto)
+    if not achado:
+        return []
+    return [f"não se sabe desde quando o rastreio ou o pedido parou: tire '{achado[0].strip()}' e a data ou o período"]
+
+
 def validar(decisao: dict, pedido: Pedido, opcoes: Sequence[Opcao], consultado: str) -> list[str]:
     """`consultado` é o texto devolvido pelas ferramentas nesta investigação."""
     erros = _validar_campos(decisao, opcoes)
@@ -123,7 +169,8 @@ def validar(decisao: dict, pedido: Pedido, opcoes: Sequence[Opcao], consultado: 
         if codigo and codigo in texto and f"{origem} {codigo}".lower() not in consultado.lower():
             erros.append(f"não há ligação conhecida entre o problema e {origem} {codigo}: não cite")
     erros += _validar_citacoes(texto, consultado) + contradicoes(texto, pedido)
-    return erros + _validar_mensagem(mensagem, decisao["decisao"], pedido, consultado)
+    esperado = DESTINATARIO_DA_ACAO[decisao["decisao"]]
+    return erros + _validar_mensagem(mensagem, decisao["decisao"], pedido, consultado, esperado)
 
 
 def _texto(valor: object, maximo: int) -> bool:
@@ -212,12 +259,68 @@ def _normalizar_data(data: str) -> str:
         return data
 
 
-def _validar_mensagem(mensagem: dict, acao: str, pedido: Pedido, consultado: str) -> list[str]:
+def validar_analise(
+    decisao: dict,
+    pedido: Pedido,
+    acoes: Sequence[str],
+    fatos: str,
+    destinatario_da_acao: dict[str, str],
+) -> list[str]:
+    """A decisão da análise por pedido. Ação fora de `destinatario_da_acao` não tem mensagem."""
+    erros = []
+    if not isinstance(decisao.get("alarme_falso"), bool):
+        erros.append("alarme_falso precisa ser true ou false")
+    elif decisao["alarme_falso"] != pedido.alarme_falso:
+        erros.append("alarme_falso contradiz os dados. O certo: " + " ".join(descrever(pedido)[:2]))
+    if decisao.get("acao") not in acoes:
+        erros.append(f"acao precisa ser uma destas: {', '.join(acoes)}")
+    if decisao.get("confianca") not in CONFIANCAS:
+        erros.append("confianca precisa ser alta, media ou baixa")
+    for campo, maximo in TEXTOS.items():
+        if not _texto(decisao.get(campo), maximo):
+            erros.append(f"{campo} precisa ser um texto de até {maximo} caracteres")
+    if erros:
+        return erros
+    erros = _conferir_texto(f"{decisao['diagnostico']}\n{decisao['justificativa']}", pedido, fatos)
+    acao = decisao["acao"]
+    if destinatario_da_acao.get(acao) is None:
+        return erros
+    mensagem = decisao.get("mensagem")
+    if not isinstance(mensagem, dict):
+        return [*erros, f"a ação {acao} precisa de mensagem com destinatario, assunto e texto"]
+    return erros + _conferir_mensagem(mensagem, acao, destinatario_da_acao[acao], pedido, fatos)
+
+
+def campos_reprovados(
+    decisao: dict, pedido: Pedido, fatos: str, destinatario_da_acao: dict[str, str]
+) -> list[str]:
+    """Numa decisão já gravada, os campos que a conferência de texto de agora recusa."""
+    ruins = [campo for campo in TEXTOS if decisao.get(campo) and _conferir_texto(decisao[campo], pedido, fatos)]
+    mensagem, acao = decisao.get("mensagem"), decisao.get("acao")
+    destinatario = destinatario_da_acao.get(acao)
+    if mensagem and destinatario and _conferir_mensagem(mensagem, acao, destinatario, pedido, fatos):
+        ruins.append("mensagem")
+    return ruins
+
+
+def _conferir_texto(texto: str, pedido: Pedido, fatos: str) -> list[str]:
+    return _validar_citacoes(texto, fatos) + contradicoes(texto, pedido) + _parado_sem_prova(texto)
+
+
+def _conferir_mensagem(mensagem: dict, acao: str, destinatario: str, pedido: Pedido, fatos: str) -> list[str]:
+    erros = validar_email(mensagem, acao, destinatario, pedido, fatos)
+    if acao == "reembolsar" and not REEMBOLSO.search(str(mensagem.get("texto"))):
+        erros.append("a mensagem precisa falar sobre o reembolso")
+    return erros
+
+
+def _validar_mensagem(
+    mensagem: dict, acao: str, pedido: Pedido, consultado: str, esperado: str, decidida: bool = False
+) -> list[str]:
     destinatario = mensagem["destinatario"]
     texto = f"{mensagem['assunto']}\n{mensagem['texto']}"
     erros = []
 
-    esperado = DESTINATARIO_DA_ACAO[acao]
     if destinatario != esperado:
         erros.append(f"na decisão {acao}, a mensagem precisa ir para {esperado}")
     if pedido.order_id not in texto:
@@ -243,7 +346,7 @@ def _validar_mensagem(mensagem: dict, acao: str, pedido: Pedido, consultado: str
     if interno:
         erros.append(f"a mensagem não pode citar informação interna ('{interno[0]}')")
     if destinatario == "cliente":
-        erros += _validar_mensagem_ao_cliente(texto, acao, pedido)
+        erros += _validar_mensagem_ao_cliente(texto, acao, pedido, decidida)
     return erros
 
 
@@ -259,14 +362,14 @@ def _tem_nome_inventado(texto: str, pedido: Pedido) -> bool:
     return False
 
 
-def _validar_mensagem_ao_cliente(texto: str, acao: str, pedido: Pedido) -> list[str]:
+def _validar_mensagem_ao_cliente(texto: str, acao: str, pedido: Pedido, decidida: bool) -> list[str]:
     erros = []
     if any(valor != pedido.valor for valor in valores_citados(texto).values()):
         erros.append(f"na mensagem ao cliente, o único valor permitido é o do pedido ({reais(pedido.valor)})")
     prazo = PRAZO.search(texto)
     if prazo:
         erros.append(f"a mensagem ao cliente não pode dar prazo ('{prazo[0]}')")
-    solucao = SOLUCAO.search(texto) if acao in REQUER_APROVACAO else None
+    solucao = SOLUCAO.search(texto) if acao in REQUER_APROVACAO and not decidida else None
     if solucao:
         erros.append(
             f"a ação ainda depende de aprovação: tire '{solucao[0]}' da mensagem e do assunto e diga só que a "

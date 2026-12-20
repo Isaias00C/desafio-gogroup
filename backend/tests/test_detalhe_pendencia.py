@@ -5,9 +5,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from agente import cliente_groq
+from agente import provedores
 from agente.ritmo import Ritmo
-from main import app, obter_investigacoes, obter_operacao
+from main import app, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from services import risco
 from scripts.investigar_lote import investigar_lote, pendentes
 from services import premissas as fixas
@@ -29,6 +29,7 @@ POUCO_VALOR = Cliente(n_pedidos=1, receita_acumulada=1.0)
 CAMPOS = {
     "order_id", "tipo", "acao", "acao_rotulo", "posicao", "reserva_atraso", "outra_impressora", "excecao",
     "cliente", "probabilidades", "risco", "por_que_pessoa", "opcoes", "outras_excecoes", "sugestao",
+    "analise_ia",
 }
 
 
@@ -51,6 +52,7 @@ def fila(criar_pedido):
     dados = Operacao(todas, {("Transportadora Teste", "SP"): Rota(3, 10.0)})
     app.dependency_overrides[obter_operacao] = lambda: dados
     app.dependency_overrides[obter_investigacoes] = lambda: guardadas
+    app.dependency_overrides[fila_da_ia] = fila_da_regra  # sem a camada da IA
     yield dados, guardadas
     app.dependency_overrides.clear()
 
@@ -68,7 +70,7 @@ def detalhe(order_id: str) -> dict:
 def conversa(*respostas):
     """Um modelo simulado: devolve as respostas na ordem. Nada sai pela rede."""
     restantes = list(respostas)
-    return lambda *_: restantes.pop(0)
+    return lambda *_, **__: restantes.pop(0)
 
 
 def chamada(nome, **argumentos):
@@ -262,6 +264,7 @@ def test_sem_investigacao_a_sugestao_e_da_regra_e_nao_ha_mensagem(fila):
         "acao_rotulo": "Reenviar o pedido",
         "justificativa": e.decisao.justificativa,
         "origem": "regra",
+        "passou_para_pessoa": False,
         "revisao_ia": None,
         "mensagem": None,
     }
@@ -278,6 +281,7 @@ def test_com_investigacao_a_sugestao_e_a_mensagem_sao_da_ia(fila):
         "acao_rotulo": "Reembolsar o cliente",
         "justificativa": "O cliente já esperou demais.",
         "origem": "ia",
+        "passou_para_pessoa": False,
         "revisao_ia": {"concorda": False, "confianca": "media"},
         "mensagem": {
             "destinatario": "cliente",
@@ -318,7 +322,7 @@ def test_o_lote_investiga_tambem_os_de_assumir(fila, monkeypatch):
             "texto": "Olá, precisamos confirmar o endereço de entrega do pedido Z. Pode nos enviar o endereço completo?",
         },
     })
-    monkeypatch.setattr(cliente_groq, "conversar", conversa(consulta, decisao))
+    monkeypatch.setattr(provedores, "conversar_groq", conversa(consulta, decisao))
     z = da_fila(dados, "Z")
 
     assert investigar_lote(Operacao((z,), dados.rotas), guardadas, Ritmo(6), maximo=1) == 1

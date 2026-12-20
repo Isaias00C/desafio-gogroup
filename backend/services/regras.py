@@ -1,4 +1,4 @@
-"""Os limites do que o agente faz sozinho, lidos da tabela "Limites" de `regras-do-agente.md`.
+"""Os limites do que o agente faz sozinho, lidos da tabela "Limites" de `agente/docs/regras-do-agente.md`.
 
 O arquivo é a fonte única desses valores. Sem ele, ou com um valor inválido, nada que gaste
 dinheiro é liberado sozinho, e o problema aparece no log e em /api/health.
@@ -28,6 +28,8 @@ class Regras:
 
     limite_por_acao: float = 0.0
     teto_por_dia: float = 0.0
+    limite_reembolso: float = 0.0  # só a análise da IA deixa reembolso sair sozinho
+    limite_valor_em_risco: float = 0.0  # acima disso, a análise da IA passa para uma pessoa
     excecoes_por_cliente: int = 0
     lotes_bloqueados: frozenset[tuple[str, str]] = frozenset()  # (sku, lote)
     impressora_com_falha: str | None = None
@@ -66,6 +68,8 @@ def _impressora(valor: str) -> str:
 LEITORES: dict[str, tuple[str, Callable[[str], object]]] = {
     "limite_por_acao": ("limite_por_acao", _dinheiro),
     "teto_por_dia": ("teto_por_dia", _dinheiro),
+    "limite_reembolso": ("limite_reembolso", _dinheiro),
+    "valor_em_risco_para_pessoa": ("limite_valor_em_risco", _dinheiro),
     "excecoes_por_cliente": ("excecoes_por_cliente", _inteiro),
     "lote_bloqueado": ("lotes_bloqueados", _lotes),
     "impressora_com_falha": ("impressora_com_falha", _impressora),

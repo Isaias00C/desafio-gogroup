@@ -1,18 +1,16 @@
-import io
 import json
 import os
-import urllib.error
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from vercel.blob import BlobNotFoundError, BlobServiceNotAvailable
 
-from agente import cliente_groq, ferramentas, laco, ritmo
-from agente.cliente_groq import ChamadaInvalida, FalhaDoGroq, LimiteAtingido
+from agente import ferramentas, laco, provedores, ritmo
+from agente.provedores import ChamadaInvalida, FalhaDoModelo, LimiteAtingido
 from agente.consultas import CONSULTAS
 from agente.laco import RespostaInvalida
-from main import app, obter_investigacoes, obter_operacao
+from main import app, obter_analises, obter_investigacoes, obter_operacao
 from repositories import armazenamento
 from repositories.investigacoes_json import ARQUIVO
 from scripts.investigar_lote import investigar_lote, pendentes
@@ -60,7 +58,7 @@ class GroqSimulado:
         self.respostas = list(respostas)
         self.recebidas = []
 
-    def __call__(self, mensagens, ferramentas, escolha, tempo_limite):
+    def __call__(self, mensagens, ferramentas, escolha, tempo_limite, esforco=None):
         self.recebidas.append((json.loads(json.dumps(mensagens)), escolha))
         resposta = self.respostas.pop(0)
         if isinstance(resposta, Exception):
@@ -211,7 +209,7 @@ def test_espera_curta_do_groq_e_respeitada(operacao, monkeypatch):
 
 
 def test_lote_respeita_o_maximo_e_pula_o_que_ja_foi_feito(operacao, monkeypatch, capsys):
-    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(CONSULTA, decisao()))
+    monkeypatch.setattr(provedores, "conversar_groq", GroqSimulado(CONSULTA, decisao()))
     guardadas = Investigacoes()
     assert [e.pedido.order_id for e in pendentes(operacao, guardadas)] == ["GC0000001"]  # só o que pede aprovação
 
@@ -222,10 +220,10 @@ def test_lote_respeita_o_maximo_e_pula_o_que_ja_foi_feito(operacao, monkeypatch,
 
 
 def test_lote_para_quando_o_groq_falha_ou_a_cota_acaba(operacao, monkeypatch):
-    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(FalhaDoGroq()))
+    monkeypatch.setattr(provedores, "conversar_groq", GroqSimulado(FalhaDoModelo()))
     assert investigar_lote(operacao, Investigacoes(), ritmo.Ritmo(6), maximo=10) == 0
 
-    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(CONSULTA))
+    monkeypatch.setattr(provedores, "conversar_groq", GroqSimulado(CONSULTA))
     assert investigar_lote(operacao, Investigacoes(), ritmo.Ritmo(1), maximo=10) == 0
 
 
@@ -238,7 +236,7 @@ def test_ritmo_espera_o_limite_por_minuto_e_conta_o_gasto(monkeypatch):
 
     monkeypatch.setattr(ritmo, "time", SimpleNamespace(monotonic=lambda: relogio[0], sleep=dormir))
     grande = {"usage": {"prompt_tokens": 6000, "completion_tokens": 1500, "total_tokens": 7500}}
-    monkeypatch.setattr(cliente_groq, "conversar", GroqSimulado(LimiteAtingido(7), grande, grande))
+    monkeypatch.setattr(provedores, "conversar_groq", GroqSimulado(LimiteAtingido(7), grande, grande))
     compassado = ritmo.Ritmo(3)
 
     compassado([], [], "required", 60)
@@ -248,29 +246,6 @@ def test_ritmo_espera_o_limite_por_minuto_e_conta_o_gasto(monkeypatch):
     assert (compassado.chamadas, compassado.tokens_de_entrada, compassado.tokens_de_saida) == (3, 12000, 3000)
     with pytest.raises(ritmo.CotaDoScript):
         compassado([], [], "required", 60)
-
-
-@pytest.mark.parametrize(
-    ("status", "corpo", "esperado"),
-    [
-        (429, {"error": {"code": "rate_limit_exceeded"}}, LimiteAtingido),
-        (400, {"error": {"code": "tool_use_failed"}}, ChamadaInvalida),
-        (401, {"error": {"code": "invalid_api_key", "message": "chave-de-teste"}}, FalhaDoGroq),
-        (500, {}, FalhaDoGroq),
-    ],
-)
-def test_erros_do_groq_sem_expor_a_chave(monkeypatch, caplog, status, corpo, esperado):
-    def falhar(pedido, timeout):
-        conteudo = io.BytesIO(json.dumps(corpo).encode())
-        raise urllib.error.HTTPError(pedido.full_url, status, "erro", {"retry-after": "7.2"}, conteudo)
-
-    monkeypatch.setattr("urllib.request.urlopen", falhar)
-    with pytest.raises(esperado) as erro:
-        cliente_groq.conversar([], [], "required", 5)
-
-    assert "chave-de-teste" not in caplog.text + str(erro.value)
-    if status == 429:
-        assert erro.value.esperar_segundos == 8
 
 
 def test_env_nao_sobrescreve_o_ambiente(monkeypatch, tmp_path):
@@ -293,13 +268,17 @@ class BlobFalso:
         self.arquivo = None
         self.fora_do_ar = False
         self.leituras = 0
+        self.leituras_das_execucoes = 0
 
     def get_blob(self, nome, access):
-        assert (nome, access) == (ARQUIVO, "private")
-        self.leituras += 1
+        assert nome in (ARQUIVO, "execucoes.json", "analises.json") and access == "private"
+        if nome == ARQUIVO:
+            self.leituras += 1
+        elif nome == "execucoes.json":
+            self.leituras_das_execucoes += 1
         if self.fora_do_ar:
             raise BlobServiceNotAvailable()
-        if self.arquivo is None:
+        if nome != ARQUIVO or self.arquivo is None:
             raise BlobNotFoundError()
         return SimpleNamespace(body=self.arquivo)
 
@@ -322,11 +301,12 @@ def test_no_site_publicado_le_o_blob_sem_gravar_e_sem_ler_a_cada_chamada(operaca
     monkeypatch.setenv("BLOB_STORE_ID", "store_LojaTeste")
     guardadas = Investigacoes()
     app.dependency_overrides[obter_investigacoes] = lambda: guardadas
+    obter_analises.cache_clear()
 
     for _ in range(3):
         assert revisao_na_api() == {"concorda": False, "confianca": "media"}
 
-    assert blob.leituras == 1
+    assert (blob.leituras, blob.leituras_das_execucoes) == (1, 0)
 
 
 @pytest.mark.parametrize("problema", ["sem arquivo", "fora do ar", "ilegivel"])

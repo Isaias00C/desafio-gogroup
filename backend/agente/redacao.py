@@ -2,8 +2,8 @@
 
 import json
 
-from agente.cliente_groq import ChamadaInvalida
-from agente.ritmo import Ritmo
+from agente.laco import Conversar
+from agente.provedores import ChamadaInvalida
 from agente.validacao import ler_argumentos
 from services import briefing
 
@@ -34,7 +34,7 @@ REGISTRAR = {"type": "function", "function": {"name": "registrar_briefing"}}
 TENTATIVAS = 3
 
 
-def redigir(ritmo: Ritmo, base: dict) -> dict | None:
+def redigir(conversar: Conversar, base: dict) -> dict | None:
     textos = {parte: base[parte] for parte in briefing.PARTES}
     mensagens = [
         {"role": "system", "content": INSTRUCOES},
@@ -42,7 +42,7 @@ def redigir(ritmo: Ritmo, base: dict) -> dict | None:
     ]
     for _ in range(TENTATIVAS):
         try:
-            resposta = ritmo(mensagens, [FERRAMENTA], REGISTRAR, 60)
+            resposta = conversar(mensagens, [FERRAMENTA], REGISTRAR, 60)
             argumentos = resposta["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
         except (ChamadaInvalida, KeyError, IndexError, TypeError):
             continue

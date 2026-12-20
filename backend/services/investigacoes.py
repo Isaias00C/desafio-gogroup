@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from agente import cliente_groq
 from agente.instrucoes import VERSAO
 from agente.laco import TEMPO_LIMITE, Conversar, Investigacao
+from agente.roteador import Medidor, Roteador
 from repositories.investigacoes_json import ArquivoDeInvestigacoes
 from services.decisao import Decisao
 from services.fila import Excecao
@@ -67,12 +67,13 @@ class Investigacoes:
         tempo_limite: float = TEMPO_LIMITE,
     ) -> dict:
         """Roda o agente num pedido e grava o resultado no arquivo local."""
-        investigacao = Investigacao(excecao, operacao, conversar, tempo_limite)
+        medidor = Medidor(conversar or Roteador())
+        investigacao = Investigacao(excecao, operacao, medidor, tempo_limite)
         decisao = investigacao.executar()
         guardada = {
             "versao": VERSAO,
             "assinatura": _assinatura(excecao),
-            "modelo": cliente_groq.modelo_atual(),
+            **medidor.registro(),
             "gerado_em": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             **{c: decisao[c] for c in ("decisao", "confianca", "diagnostico", "evidencias", "justificativa")},
             "mensagem": {c: decisao["mensagem"][c] for c in ("destinatario", "assunto", "texto")},

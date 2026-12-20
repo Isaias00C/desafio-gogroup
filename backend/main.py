@@ -6,9 +6,13 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from repositories import briefing_json
-from services import briefing, premissas, respostas, simulacao
+from repositories.andamento_json import Andamento
+from repositories.rodada_json import ArquivoDaRodada
+from services import analises_na_tela, briefing, premissas, respostas, simulacao
+from services.analises_na_tela import AnalisesNaTela
 from services.causas import analisar_causas
 from services.fila import Excecao, montar_fila
+from services.fila_da_ia import aplicar as aplicar_analises
 from services.investigacoes import Investigacoes
 from services.leituras import carregar_leituras
 from services.operacao import Operacao
@@ -18,8 +22,9 @@ from utils.ambiente import carregar_env
 
 carregar_env()
 
-# As rotas só devolvem totais e, por pedido, o código e o que foi decidido. A exceção é o detalhe de
-# um caso da lista de hoje (/api/pendencias/{order_id}), que mostra o pedido ao operador.
+# As rotas só devolvem totais e, por pedido, o código e o que foi decidido. As exceções são o detalhe
+# de um caso da lista de hoje (/api/pendencias/{order_id}), que mostra o pedido ao operador, e o e-mail
+# que a IA escreveu (`execucao`), que cita o número do pedido e pode citar o produto e a marca.
 app = FastAPI(title="Desafio Gogroup: Operações")
 
 
@@ -55,22 +60,54 @@ def calcular_briefing(fila: tuple[Excecao, ...]) -> dict:
     return briefing.aplicar_redacao(montado, briefing_json.ler_redacao())
 
 
+@lru_cache(maxsize=1)
+def obter_analises() -> AnalisesNaTela:
+    return AnalisesNaTela()
+
+
+@lru_cache(maxsize=1)
+def obter_andamento() -> Andamento:
+    return Andamento()
+
+
+@lru_cache(maxsize=1)
+def obter_rodada() -> ArquivoDaRodada:
+    return ArquivoDaRodada()
+
+
 Dados = Annotated[Operacao, Depends(obter_operacao)]
 Guardadas = Annotated[Investigacoes, Depends(obter_investigacoes)]
+Leitor = Annotated[AnalisesNaTela, Depends(obter_analises)]
 Pagina = Annotated[int, Query(ge=1)]
 PorPagina = Annotated[int, Query(ge=1, le=150)]
 
 
 def fila_da_regra(operacao: Dados) -> tuple[Excecao, ...]:
+    """A fila como o cálculo e a regra a montam. É sobre ela que a IA analisa."""
     return operacao.excecoes
 
 
-def fila_com_ia(operacao: Dados, investigacoes: Guardadas) -> tuple[Excecao, ...]:
-    """A mesma fila, com a decisão da IA nos pedidos já investigados."""
-    return investigacoes.aplicar(operacao.excecoes)
-
-
 FilaDaRegra = Annotated[tuple[Excecao, ...], Depends(fila_da_regra)]
+
+
+def analises_vigentes(fila: FilaDaRegra, leitor: Leitor) -> dict:
+    """A análise da IA por pedido, com as travas de agora."""
+    return leitor.ler(fila, carregar_regras())
+
+
+def fila_da_ia(fila: FilaDaRegra, leitor: Leitor) -> tuple[Excecao, ...]:
+    """A fila do site: quem passou nas travas a IA fez; o resto depende de uma pessoa ou aguarda."""
+    return leitor.aplicar(fila, carregar_regras())
+
+
+def fila_com_ia(fila: FilaDaRegra, investigacoes: Guardadas, leitor: Leitor) -> tuple[Excecao, ...]:
+    """A mesma, contando também o que a IA investigou e ainda não analisou."""
+    regras = carregar_regras()
+    return aplicar_analises(investigacoes.aplicar(fila), leitor.ler(fila, regras), regras)
+
+
+Analisadas = Annotated[dict, Depends(analises_vigentes)]
+FilaDoSite = Annotated[tuple[Excecao, ...], Depends(fila_da_ia)]
 FilaComIA = Annotated[tuple[Excecao, ...], Depends(fila_com_ia)]
 
 
@@ -89,24 +126,29 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/resumo")
-def resumo(fila: FilaDaRegra) -> dict:
+def resumo(fila: FilaDoSite) -> dict:
     return respostas.resumo(fila)
 
 
 @app.get("/api/pendencias")
 def pendencias(
-    fila: FilaDaRegra,
+    fila: FilaDoSite,
     investigacoes: Guardadas,
+    analises: Analisadas,
     tipo: Literal["aprovar", "assumir"] | None = None,
     pagina: Pagina = 1,
     por_pagina: PorPagina = 50,
 ) -> dict:
-    return respostas.pendencias(fila, investigacoes.revisao, tipo, pagina, por_pagina)
+    return respostas.pendencias(fila, investigacoes.revisao, tipo, pagina, por_pagina, analises)
 
 
 @app.get("/api/pendencias/{order_id}")
-def detalhe_da_pendencia(order_id: str, fila: FilaDaRegra, investigacoes: Guardadas) -> dict:
-    detalhe = respostas.detalhe_da_pendencia(fila, order_id, investigacoes.obter, investigacoes.revisao)
+def detalhe_da_pendencia(
+    order_id: str, fila: FilaDoSite, investigacoes: Guardadas, analises: Analisadas
+) -> dict:
+    detalhe = respostas.detalhe_da_pendencia(
+        fila, order_id, investigacoes.obter, investigacoes.revisao, analises=analises
+    )
     if detalhe is None:
         raise HTTPException(status_code=404, detail="Esse pedido não está na lista de hoje.")
     return detalhe
@@ -114,26 +156,51 @@ def detalhe_da_pendencia(order_id: str, fila: FilaDaRegra, investigacoes: Guarda
 
 @app.get("/api/liberados")
 def liberados(
-    fila: FilaDaRegra,
+    fila: FilaDoSite,
+    analises: Analisadas,
     dia: Annotated[int | None, Query(ge=1)] = None,
     pagina: Pagina = 1,
     por_pagina: PorPagina = 50,
 ) -> dict:
-    return respostas.liberados_sem_aprovacao(fila, dia, pagina, por_pagina)
+    return respostas.liberados_sem_aprovacao(fila, dia, pagina, por_pagina, analises_na_tela.execucoes(analises), analises)
 
 
 @app.get("/api/acompanhamento")
-def acompanhamento(fila: FilaDaRegra, pagina: Pagina = 1, por_pagina: PorPagina = 50) -> dict:
+def acompanhamento(fila: FilaDoSite, pagina: Pagina = 1, por_pagina: PorPagina = 50) -> dict:
     return simulacao.paginar(calcular_acompanhamento(fila), pagina, por_pagina)
 
 
 @app.get("/api/acompanhamento/casos")
-def casos_do_agente(fila: FilaDaRegra, pagina: Pagina = 1, por_pagina: PorPagina = 50) -> dict:
-    return simulacao.paginar_casos(calcular_acompanhamento(fila), pagina, por_pagina)
+def casos_do_agente(
+    fila: FilaDoSite,
+    analises: Analisadas,
+    pagina: Pagina = 1,
+    por_pagina: PorPagina = 50,
+) -> dict:
+    return simulacao.paginar_casos(
+        calcular_acompanhamento(fila), pagina, por_pagina, analises_na_tela.execucoes(analises), analises
+    )
+
+
+@app.get("/api/analises/andamento")
+def analises_em_andamento(andamento: Annotated[Andamento, Depends(obter_andamento)]) -> dict:
+    return {"pedidos": andamento.pedidos()}
+
+
+@app.get("/api/analises")
+def listar_analises(
+    analises: Analisadas,
+    rodada: Annotated[ArquivoDaRodada, Depends(obter_rodada)],
+    situacao: Literal["passou", "precisa_de_voce"] | None = None,
+    trava: str | None = None,
+    pagina: Pagina = 1,
+    por_pagina: PorPagina = 50,
+) -> dict:
+    return analises_na_tela.listar(analises, situacao, trava, pagina, por_pagina, rodada.ultima())
 
 
 @app.get("/api/briefing")
-def ler_briefing(fila: FilaDaRegra) -> dict:
+def ler_briefing(fila: FilaDoSite) -> dict:
     return calcular_briefing(fila)
 
 
@@ -143,12 +210,12 @@ def decisoes(fila: FilaComIA) -> dict:
 
 
 @app.get("/api/impacto")
-def impacto(fila: FilaDaRegra) -> dict:
+def impacto(fila: FilaDoSite) -> dict:
     return respostas.impacto(fila)
 
 
 @app.get("/api/causas")
-def causas(fila: FilaDaRegra) -> dict:
+def causas(fila: FilaDoSite) -> dict:
     return analisar_causas(fila)
 
 

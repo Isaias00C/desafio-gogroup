@@ -2,8 +2,9 @@
 
 import math
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
+from services import analises_na_tela, travas
 from services.decisao import REQUER_APROVACAO, ROTULOS
 from services.fila import (
     Excecao,
@@ -39,6 +40,8 @@ from services.regras import Regras, carregar_regras
 from services.risco import Opcao, afeta_recompra, alto_valor, chance_de_desistir, chance_de_recompra
 from utils import rotulos
 
+MOTIVOS_DA_TELA = {**travas.ROTULOS_DAS_TRAVAS, **MOTIVOS}  # das regras e das travas
+
 # (código, rótulo, até quantos dias úteis de atraso)
 FAIXAS_DE_ATRASO = [
     ("sem_atraso", "Sem atraso", 0),
@@ -72,7 +75,7 @@ def resumo(fila: Sequence[Excecao], regras: Regras | None = None) -> dict:
         "capacidade_dia": CAPACIDADE_DIA,
         "dias_de_fila": round(len(com_posicao) / CAPACIDADE_DIA, 1),
         "alarmes_falsos": sum(e.pedido.alarme_falso for e in fila),
-        "aguardando_aprovacao": sum(e.requer_aprovacao and not e.liberado for e in fila),
+        "aguardando_aprovacao": sum(e.pede_aprovacao and not e.liberado for e in fila),
         "hoje": {
             "pedidos": len(nossa),
             "recuperavel_nossa_fila": hoje["nossa_fila"],
@@ -116,7 +119,7 @@ def _resumo_do_envio(com_posicao: Sequence[Excecao], recuperavel_sem_envio: floa
         "recuperavel_hoje": recuperavel_hoje,
         "ganho_sobre_sem_envio": round(recuperavel_hoje - recuperavel_sem_envio, 2),
         "tratativas_hoje": tratativas,
-        "requer_aprovacao_time": sum(e.requer_aprovacao for e in time),
+        "requer_aprovacao_time": sum(e.pede_aprovacao for e in time),
         "dias_de_fila": round(fica_para_o_time / CAPACIDADE_DIA, 1),
         "minutos_por_tratativa": round(len(time) * MINUTOS_POR_TRATATIVA / max(1, tratativas), 1),
         "por_faixa": _por_faixa(mensagens),
@@ -175,19 +178,29 @@ def _por_dia_do_teto(sem_aprovacao: Sequence[Excecao]) -> list[dict]:
 
 def _por_regra(pessoa: Sequence[Excecao]) -> list[dict]:
     contagem = Counter(e.regra_pessoa for e in pessoa)
-    return [{"codigo": c, "rotulo": MOTIVOS[c], "quantidade": n} for c, n in contagem.most_common()]
+    return [{"codigo": c, "rotulo": MOTIVOS_DA_TELA[c], "quantidade": n} for c, n in contagem.most_common()]
 
 
 def liberados_sem_aprovacao(
-    fila: Sequence[Excecao], dia: int | None = None, pagina: int = 1, por_pagina: int = 50
+    fila: Sequence[Excecao],
+    dia: int | None = None,
+    pagina: int = 1,
+    por_pagina: int = 50,
+    execucoes: Mapping[str, dict] | None = None,
+    analises: Mapping[str, dict] | None = None,
 ) -> dict:
-    """O que sai sem aprovação, por dia do teto. Por pedido, só o código e o que foi decidido."""
+    """O que a regra deixa sair sem aprovação, por dia do teto, com o que a IA já executou na frente."""
+    execucoes, analises = execucoes or {}, analises or {}
     todos = liberados(fila)
     achados = [e for e in todos if dia is None or e.dia_liberacao == dia]
+    achados.sort(key=lambda e: e.pedido.order_id not in execucoes)  # estável
+    feitas = [execucoes.get(e.pedido.order_id) for e in achados]
     inicio = (pagina - 1) * por_pagina
     return {
         "simulado": True,
         "total": len(achados),
+        "executados_pela_ia": sum((f or {}).get("resultado") == "enviado" for f in feitas),
+        "analisados_ia": sum(e.pedido.order_id in analises for e in achados),
         "pagina": pagina,
         "por_pagina": por_pagina,
         "por_dia": _por_dia_do_teto(todos),
@@ -199,6 +212,8 @@ def liberados_sem_aprovacao(
                 "acao": e.decisao.acao,
                 "acao_rotulo": ROTULOS[e.decisao.acao],
                 "outra_impressora": e.outra_impressora,
+                "execucao": execucoes.get(e.pedido.order_id),
+                "analise_ia": analises_na_tela.no_item(analises.get(e.pedido.order_id)),
             }
             for e in achados[inicio : inicio + por_pagina]
         ],
@@ -223,10 +238,12 @@ def pendencias(
     tipo: str | None = None,
     pagina: int = 1,
     por_pagina: int = 50,
+    analises: Mapping[str, dict] | None = None,
 ) -> dict:
     """O que depende de uma pessoa hoje, na ordem da fila, sem nenhum dado do pedido."""
+    analises = analises or {}
     hoje = dependem_de_pessoa(fila)
-    aprovar = sum(e.requer_aprovacao for e in hoje)
+    aprovar = sum(e.pede_aprovacao for e in hoje)
     achados = [e for e in hoje if tipo is None or _tipo_da_pendencia(e) == tipo]
     inicio = (pagina - 1) * por_pagina
     return {
@@ -236,12 +253,16 @@ def pendencias(
         "aprovar": aprovar,
         "assumir": len(hoje) - aprovar,
         "por_regra": _por_regra(hoje),
-        "itens": [_pendencia(e, revisar(e)) for e in achados[inicio : inicio + por_pagina]],
+        "analisados_ia": sum(e.pedido.order_id in analises for e in achados),
+        "itens": [
+            {**_pendencia(e, revisar(e)), "analise_ia": analises_na_tela.no_item(analises.get(e.pedido.order_id))}
+            for e in achados[inicio : inicio + por_pagina]
+        ],
     }
 
 
 def _tipo_da_pendencia(e: Excecao) -> str:
-    return "aprovar" if e.requer_aprovacao else "assumir"
+    return "aprovar" if e.pede_aprovacao else "assumir"
 
 
 def _pendencia(e: Excecao, revisao: dict | None) -> dict:
@@ -259,13 +280,14 @@ def _pendencia(e: Excecao, revisao: dict | None) -> dict:
 
 
 def _motivo_da_pendencia(e: Excecao) -> str:
-    """O lugar na fila e a regra que manda para uma pessoa, sem dado do pedido."""
+    """O lugar na fila e o que manda para uma pessoa (a regra ou as travas da IA), sem dado do pedido."""
     lugar = "Está entre os maiores valores recuperáveis de hoje."
     if e.reserva_atraso:
         lugar = "Atraso longo: usa uma vaga reservada, para não ficar para o fim."
-    if e.requer_aprovacao:
-        return f"{lugar} {MOTIVOS[e.regra_pessoa]} A ação gasta dinheiro e precisa de aprovação."
-    return f"{lugar} {MOTIVOS[e.regra_pessoa]} Assuma o caso."
+    porque = " ".join(MOTIVOS_DA_TELA[c] for c in e.travas_ia or (e.regra_pessoa,))
+    if e.pede_aprovacao:
+        return f"{lugar} {porque} A ação gasta dinheiro e precisa de aprovação."
+    return f"{lugar} {porque} O caso é seu."
 
 
 def detalhe_da_pendencia(
@@ -275,6 +297,7 @@ def detalhe_da_pendencia(
     revisar: Callable[[Excecao], dict | None],
     regras: Regras | None = None,
     premissas: Premissas = PADRAO,
+    analises: Mapping[str, dict] | None = None,
 ) -> dict | None:
     """Tudo o que o operador vê ao abrir um caso da lista de hoje. None se o pedido não está nela.
 
@@ -298,7 +321,8 @@ def detalhe_da_pendencia(
         "por_que_pessoa": _por_que_pessoa(e, regras or carregar_regras()),
         "opcoes": [_dados_da_opcao(e, o) for o in e.opcoes],
         "outras_excecoes": _outras_do_cliente(e, fila),
-        "sugestao": _sugestao(e, obter(e), revisar(e)),
+        "sugestao": _sugestao(e, obter(e), revisar(e), (analises or {}).get(order_id)),
+        "analise_ia": analises_na_tela.no_detalhe((analises or {}).get(order_id)),
     }
 
 
@@ -359,7 +383,7 @@ def _dados_do_risco(e: Excecao) -> dict:
 def _por_que_pessoa(e: Excecao, regras: Regras) -> dict:
     return {
         "regra": e.regra_pessoa,
-        "rotulo": MOTIVOS[e.regra_pessoa],
+        "rotulo": MOTIVOS_DA_TELA[e.regra_pessoa],
         "motivo": _motivo_da_pendencia(e),
         "custo_acao": e.custo_acao,
         "limite_por_acao": regras.limite_por_acao,
@@ -405,14 +429,26 @@ def _outras_do_cliente(e: Excecao, fila: Sequence[Excecao]) -> list[dict]:
     ]
 
 
-def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None) -> dict:
-    """A regra sempre sugere. Com investigação vigente, a sugestão e a mensagem são as da IA."""
+def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None, analise: dict | None) -> dict:
+    """A regra sempre sugere. Com investigação vigente, a sugestão é a dela; com a análise, a da análise."""
+    if analise and analise["acao"]:
+        mensagem = analise["mensagem"]
+        return {
+            "acao": e.decisao.acao,
+            "acao_rotulo": ROTULOS[e.decisao.acao],
+            "justificativa": e.decisao.justificativa,
+            "origem": "ia",
+            "passou_para_pessoa": False,
+            "revisao_ia": None,
+            "mensagem": dict(mensagem) if mensagem else None,
+        }
     if guardada is None:
         return {
             "acao": e.decisao.acao,
             "acao_rotulo": ROTULOS[e.decisao.acao],
             "justificativa": e.decisao.justificativa,
             "origem": "regra",
+            "passou_para_pessoa": False,
             "revisao_ia": None,
             "mensagem": None,
         }
@@ -421,6 +457,7 @@ def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None) -> dict:
         "acao_rotulo": ROTULOS[guardada["decisao"]],
         "justificativa": guardada["justificativa"],
         "origem": "ia",
+        "passou_para_pessoa": False,
         "revisao_ia": revisao,
         "mensagem": dict(guardada["mensagem"]),
     }
@@ -428,7 +465,7 @@ def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None) -> dict:
 
 def decisoes(fila: Sequence[Excecao]) -> dict:
     liberadas = sum(e.liberado for e in fila)
-    com_aprovacao = sum(e.requer_aprovacao and not e.liberado for e in fila)
+    com_aprovacao = sum(e.pede_aprovacao and not e.liberado for e in fila)
     origem = Counter(e.decisao.origem for e in fila)
     return {
         "por_decisao": _por_decisao(fila),

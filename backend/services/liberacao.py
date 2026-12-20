@@ -1,6 +1,7 @@
 """Quem pode sair sem aprovação, o teto por dia e por qual regra um caso vai para uma pessoa.
 
-É regra no código, com os limites de `regras.py`. Nenhum modelo de IA libera nem segura nada.
+É regra no código, com os limites de `regras.py`. Nenhum modelo de IA libera nada: ele só
+executa o que foi liberado aqui, ou passa o caso para uma pessoa.
 """
 
 from collections import Counter
@@ -26,6 +27,7 @@ MOTIVOS = {
     "acima_do_limite": "A ação custa mais do que o limite para sair sozinha.",
     "segundo_reenvio": "O pedido já foi reenviado uma vez.",
     "atraso_longo_sem_valor": "Há pouco ou nada a recuperar, mas o atraso longo mantém o caso com o time.",
+    "aguardando_ia": "A IA ainda não analisou este caso: nada sai sozinho.",
 }
 
 

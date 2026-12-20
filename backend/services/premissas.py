@@ -6,6 +6,14 @@ from dataclasses import dataclass
 from services.regras import Regras, carregar_regras
 from utils.formato import reais
 
+# Nossa: os modelos de IA. Preços públicos consultados em 17 e 19/12/2026, em US$ por milhão de
+# tokens (entrada, saída). Modelo fora da lista conta caro, para o teto de gasto não furar.
+PRECOS_POR_MILHAO = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00)}
+PRECO_DE_MODELO_DESCONHECIDO = (15.00, 75.00)
+TETO_ANTHROPIC_USD = 3.00  # por execução de um script; ANTHROPIC_TETO_USD troca
+# Plano grátis do Groq. A aplicação conta o que usou no dia e para antes de ele recusar.
+COTA_DO_GROQ = {"chamadas_por_dia": 100, "tokens_por_dia": 200_000, "tokens_por_minuto": 8000}
+
 # Do desafio (parametros.md)
 CAPACIDADE_DIA = 150
 MINUTOS_POR_TRATATIVA = 12
@@ -263,8 +271,9 @@ def listar(p: Premissas = PADRAO, regras: Regras | None = None) -> list[dict[str
         _item(
             "envio_escopo", "Mensagens que saem sozinhas",
             "Cobrar a transportadora, confirmar o endereço, avisar o cliente e lembrar do pagamento", "nossa",
-            "Ações que não gastam dinheiro além do contato. É regra no código, sem IA, e o envio é simulado: "
-            "nenhuma mensagem sai.",
+            "Ações que não gastam dinheiro além do contato. A regra no código diz o que pode sair; a IA decide "
+            "cada caso e escreve o e-mail, ou passa para uma pessoa, quando o script do agente roda. As "
+            "contagens e os valores são o que a regra libera, não o que a IA já fez. O envio é simulado.",
         ),
         _item(
             "envio_para_pessoa", "Quem já esperava resposta",
@@ -292,6 +301,7 @@ def listar(p: Premissas = PADRAO, regras: Regras | None = None) -> list[dict[str
         ),
         *_das_regras(regras or carregar_regras()),
         *_do_acompanhamento(),
+        *_dos_modelos(),
         _item(
             "valor_no_tempo", "Valor recuperável ao longo dos dias", "Não muda com a espera", "nossa",
             "Tudo é calculado com a situação de 30/09/2026, embora os atrasos piorem com a espera.",
@@ -300,7 +310,7 @@ def listar(p: Premissas = PADRAO, regras: Regras | None = None) -> list[dict[str
 
 
 def _das_regras(regras: Regras) -> list[dict[str, str]]:
-    """O que o agente faz sozinho. Os valores vêm da tabela "Limites" de regras-do-agente.md."""
+    """O que o agente faz sozinho. Os valores vêm da tabela "Limites" de agente/docs/regras-do-agente.md."""
     if regras.problema:
         return [
             _item(
@@ -334,8 +344,21 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
             "Não bloqueia a refação: fica registrado que a peça sai de outra impressora.",
         ),
         _item(
-            "reembolso", "Reembolso", "Sempre uma pessoa", "nossa",
-            "Devolver dinheiro não sai sozinho, qualquer que seja o valor.",
+            "reembolso", "Reembolso",
+            f"Na análise da IA, sai sozinho até {reais(regras.limite_reembolso)}. Na fila de hoje, sempre uma pessoa",
+            "nossa",
+            "Pedido do dono do projeto. A fila e os totais do site ainda não usam a análise da IA.",
+        ),
+        _item(
+            "valor_em_risco_para_pessoa", "Análise da IA: caso que vai para uma pessoa",
+            f"Valor em risco acima de {reais(regras.limite_valor_em_risco)}", "nossa",
+            "Pedido do dono do projeto. É a perda esperada se ninguém tratar, não o valor pago.",
+        ),
+        _item(
+            "travas_da_ia", "Análise da IA: o que também vai para uma pessoa",
+            "Confiança baixa, ação diferente da regra, resposta reprovada duas vezes ou menção a Procon, "
+            "Reclame Aqui ou advogado", "nossa",
+            "Quando a IA não tem certeza ou o código não aceita o que ela escreveu, ninguém executa sem olhar.",
         ),
         _item(
             "evidencia", "O que basta como prova",
@@ -360,6 +383,24 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
             "Falta de estoque e endereço errado enviam; lembrete de pagamento e aviso de atraso já entregue "
             "não enviam", "nossa",
             "Sem o aviso, o pedido não chega. Com atraso longo e sem entrega, o caso continua com o time.",
+        ),
+    ]
+
+
+def _dos_modelos() -> list[dict[str, str]]:
+    cota = COTA_DO_GROQ
+    return [
+        _item(
+            "cota_do_groq", "Modelo de IA: cota grátis do Groq",
+            f"{cota['chamadas_por_dia']} chamadas e {cota['tokens_por_dia']:,} tokens por dia, "
+            f"{cota['tokens_por_minuto']:,} tokens por minuto".replace(",000", " mil"),
+            "nossa",
+            "É o que se usa primeiro. Acabada a cota do dia, os scripts passam para o Claude, se houver chave.",
+        ),
+        _item(
+            "teto_do_claude", "Modelo de IA: teto de gasto no Claude",
+            f"US$ {TETO_ANTHROPIC_USD:.2f} por execução de um script", "nossa",
+            "Calculado pelo uso que a API devolve. Nenhum valor em reais do site depende disso.",
         ),
     ]
 

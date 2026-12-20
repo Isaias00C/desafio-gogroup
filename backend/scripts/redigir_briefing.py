@@ -7,15 +7,17 @@ se os números forem os mesmos. Rode de novo quando os números mudarem.
 import os
 from datetime import UTC, datetime
 
-from agente import cliente_groq
-from agente.cliente_groq import FalhaDoGroq, LimiteAtingido, SemChave
+from agente.provedores import FalhaDoModelo, LimiteAtingido, SemChave
 from agente.redacao import TENTATIVAS, redigir
 from agente.ritmo import CotaDoScript, Ritmo
+from agente.roteador import Medidor
 from repositories import briefing_json
 from services import briefing, leituras, respostas, simulacao
 from services.causas import analisar_causas
+from services.analises_na_tela import AnalisesNaTela
 from services.fila import montar_fila
 from services.pedidos import carregar
+from services.regras import carregar_regras
 from utils.ambiente import carregar_env
 
 
@@ -24,7 +26,7 @@ def main() -> None:
     for nome in ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN"):
         os.environ.pop(nome, None)
     pedidos, _ = carregar()
-    fila = tuple(montar_fila(pedidos))
+    fila = AnalisesNaTela().aplicar(tuple(montar_fila(pedidos)), carregar_regras())  # os mesmos números do site
     acompanhamento = simulacao.simular(fila, leituras.carregar_leituras())
     base = briefing.montar(fila, respostas.resumo(fila), acompanhamento, analisar_causas(fila))
     if briefing.aplicar_redacao(base, briefing_json.ler_redacao())["autor"] == "ia":
@@ -32,14 +34,15 @@ def main() -> None:
         return
     ritmo = Ritmo(maximo_de_chamadas=TENTATIVAS)
     try:
-        redigido = redigir(ritmo, base)
-    except (CotaDoScript, LimiteAtingido, FalhaDoGroq, SemChave) as erro:
+        medidor = Medidor(ritmo)
+        redigido = redigir(medidor, base)
+    except (CotaDoScript, LimiteAtingido, FalhaDoModelo, SemChave) as erro:
         print(f"Parou antes do fim: {type(erro).__name__}")
         redigido = None
     if redigido:
         guardada = {
             "entrada": briefing.assinatura(base),
-            "modelo": cliente_groq.modelo_atual(),
+            **medidor.registro(),
             "gerado_em": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             **{parte: redigido[parte] for parte in briefing.PARTES},
         }

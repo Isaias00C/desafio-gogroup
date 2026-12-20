@@ -1,13 +1,13 @@
-"""Chamadas ao Groq em lote, dentro dos limites da conta. Só os scripts usam."""
+"""Chamadas em lote, dentro do limite por minuto do Groq. Só os scripts usam."""
 
-import json
 import time
+from collections.abc import Callable
 
-from agente import cliente_groq
-from agente.cliente_groq import LimiteAtingido
+from agente.provedores import MAIOR_ESPERA, LimiteAtingido, estimar_tokens
+from agente.roteador import Roteador
+from services.premissas import COTA_DO_GROQ
 
-TOKENS_POR_MINUTO = 8000
-MAIOR_ESPERA = 120  # acima disso, o limite que acabou é o do dia
+TOKENS_POR_MINUTO = COTA_DO_GROQ["tokens_por_minuto"]
 
 
 class CotaDoScript(Exception):
@@ -15,27 +15,30 @@ class CotaDoScript(Exception):
 
 
 class Ritmo:
-    """Mesma assinatura de `cliente_groq.conversar`, esperando o que for preciso."""
+    """Mesma assinatura de `Roteador`, esperando o que for preciso."""
 
-    def __init__(self, maximo_de_chamadas: int):
+    def __init__(self, maximo_de_chamadas: int, conversar: Callable[..., dict] | None = None):
         self.maximo = maximo_de_chamadas
+        self._conversar = conversar or Roteador()
         self.chamadas = 0
         self.tokens_de_entrada = 0
         self.tokens_de_saida = 0
         self._no_minuto: list[tuple[float, int]] = []
 
     def __call__(self, mensagens: list[dict], ferramentas: list[dict], escolha: str | dict, tempo_limite: float) -> dict:
-        estimativa = len(json.dumps([mensagens, ferramentas], ensure_ascii=False)) // 4 + 800
+        estimativa = estimar_tokens(mensagens, ferramentas) + 800  # com folga para a saída
         while True:
             if self.chamadas >= self.maximo:
                 raise CotaDoScript
-            self._esperar(estimativa)
+            if getattr(self._conversar, "ativo", "groq") == "groq":  # o ritmo é o do plano grátis
+                self._esperar(estimativa)
             self.chamadas += 1
             try:
-                resposta = cliente_groq.conversar(mensagens, ferramentas, escolha, min(tempo_limite, 60))
+                resposta = self._conversar(mensagens, ferramentas, escolha, min(tempo_limite, 60))
             except LimiteAtingido as limite:
-                if limite.esperar_segundos is None or limite.esperar_segundos > MAIOR_ESPERA:
+                if limite.diario or limite.esperar_segundos is None or limite.esperar_segundos > MAIOR_ESPERA:
                     raise
+                print(f"O provedor pediu {limite.esperar_segundos} segundos de espera.", flush=True)
                 time.sleep(limite.esperar_segundos)
                 continue
             uso = resposta.get("usage") or {}
@@ -54,7 +57,9 @@ class Ritmo:
 
     def relatorio(self) -> str:
         total = self.tokens_de_entrada + self.tokens_de_saida
-        return (
+        texto = (
             f"{self.chamadas} chamadas, {total} tokens "
             f"({self.tokens_de_entrada} de entrada, {self.tokens_de_saida} de saída)"
         )
+        gasto = getattr(self._conversar, "gasto_usd", 0)
+        return f"{texto}, US$ {gasto:.4f} na Anthropic" if gasto else texto

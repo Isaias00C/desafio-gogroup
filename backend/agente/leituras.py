@@ -8,8 +8,8 @@ chama o modelo.
 import hashlib
 import json
 
-from agente.cliente_groq import ChamadaInvalida
-from agente.ritmo import Ritmo
+from agente.laco import Conversar
+from agente.provedores import ChamadaInvalida
 from agente.validacao import CONFIANCAS, ler_argumentos
 from services.simulacao import CATALOGO
 
@@ -130,12 +130,12 @@ def conferir(tipo: str, argumentos: str) -> dict | None:
     return {campo: dados[campo] for campo in campos if campo in dados}
 
 
-def pedir_leitura(ritmo: Ritmo, tipo: str, codigo: str) -> dict | None:
+def pedir_leitura(conversar: Conversar, tipo: str, codigo: str) -> dict | None:
     mensagens = montar_mensagens(tipo, codigo)
     ferramentas = [montar_ferramenta(tipo)]
     for _ in range(TENTATIVAS):
         try:
-            resposta = ritmo(mensagens, ferramentas, REGISTRAR, 60)
+            resposta = conversar(mensagens, ferramentas, REGISTRAR, 60)
             argumentos = resposta["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
         except (ChamadaInvalida, KeyError, IndexError, TypeError):
             continue

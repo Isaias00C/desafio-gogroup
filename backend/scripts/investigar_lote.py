@@ -8,13 +8,15 @@ Pula o que já foi investigado. Grava só em arquivo local, mesmo que o .env apo
 import argparse
 import os
 
-from agente.cliente_groq import FalhaDoGroq, LimiteAtingido, SemChave
 from agente.laco import RespostaInvalida
+from agente.provedores import FalhaDoModelo, LimiteAtingido, SemChave
 from agente.ritmo import CotaDoScript, Ritmo
+from services.analises_na_tela import AnalisesNaTela
 from services.fila import Excecao, montar_fila
 from services.investigacoes import Investigacoes
 from services.operacao import Operacao
 from services.pedidos import carregar
+from services.regras import carregar_regras
 from utils.ambiente import carregar_env
 
 CHAMADAS_POR_PEDIDO = 6  # o teto do agente
@@ -35,7 +37,7 @@ def investigar_lote(operacao: Operacao, guardadas: Investigacoes, ritmo: Ritmo, 
         except RespostaInvalida:
             print(f"{posicao}: sem decisão válida", flush=True)
             continue
-        except (CotaDoScript, LimiteAtingido, FalhaDoGroq, SemChave) as erro:
+        except (CotaDoScript, LimiteAtingido, FalhaDoModelo, SemChave) as erro:
             print(f"Parou antes do fim: {type(erro).__name__}")
             break
         feitos += 1
@@ -53,7 +55,7 @@ def main() -> None:
     for nome in ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN"):
         os.environ.pop(nome, None)
     pedidos, rotas = carregar()
-    operacao = Operacao(tuple(montar_fila(pedidos)), rotas)
+    operacao = Operacao(AnalisesNaTela().aplicar(tuple(montar_fila(pedidos)), carregar_regras()), rotas)  # a lista do site
     guardadas = Investigacoes()
     ritmo = Ritmo(maximo_de_chamadas=maximo * CHAMADAS_POR_PEDIDO)
 

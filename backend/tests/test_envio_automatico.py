@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app, obter_investigacoes, obter_operacao
+from main import app, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from services import fila as modulo_fila
 from services import respostas
 from services.operacao import Operacao
@@ -40,6 +40,7 @@ def pedidos(criar_pedido):
 def fila(pedidos):
     montada = tuple(modulo_fila.montar_fila(pedidos))
     app.dependency_overrides[obter_operacao] = lambda: Operacao(montada, {})
+    app.dependency_overrides[fila_da_ia] = fila_da_regra  # sem a camada da IA
     obter_investigacoes.cache_clear()
     yield montada
     app.dependency_overrides.clear()

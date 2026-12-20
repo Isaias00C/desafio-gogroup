@@ -25,6 +25,12 @@ def pasta_dos_dados() -> Path:
     return PASTA_BACKEND / (os.environ.get("DADOS_DIR") or PASTA_PADRAO)
 
 
+def pasta_da_ia() -> Path:
+    """Onde ficam os arquivos que a IA grava: INVESTIGACOES_DIR ou a pasta dos dados."""
+    pasta = os.environ.get("INVESTIGACOES_DIR")
+    return PASTA_BACKEND / pasta if pasta else pasta_dos_dados()
+
+
 def usa_blob() -> bool:
     """O Vercel cria BLOB_STORE_ID ao conectar o Blob ao projeto."""
     return bool(os.environ.get("BLOB_STORE_ID") or os.environ.get("BLOB_READ_WRITE_TOKEN"))
@@ -44,6 +50,18 @@ def ler(nome: str, pasta: Path | None = None) -> bytes:
 def ler_csv(nome: str, pasta: Path | None = None) -> list[dict[str, str]]:
     texto = ler(nome, pasta).decode("utf-8-sig")
     return list(csv.DictReader(io.StringIO(texto, newline="")))
+
+
+def gravar_no_blob(nome: str, conteudo: bytes) -> None:
+    """Só a rodada da IA grava no Blob, e só com `--blob`. O site apenas lê."""
+    try:
+        blob.put_blob(
+            nome, conteudo, access="private", content_type="application/json", allow_overwrite=True,
+            cache_control_max_age=60,
+        )
+    except (BlobError, httpx2.HTTPError) as erro:
+        registro.error("Falha ao gravar %s no Vercel Blob: %s", nome, type(erro).__name__)
+        raise ArquivoIndisponivel(f"Não foi possível gravar {nome} no Vercel Blob.") from erro
 
 
 def _do_blob(nome: str) -> bytes:
