@@ -76,7 +76,7 @@ Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](.github/workflows/roda
 
 Para funcionar no site publicado:
 
-1. Nos segredos do repositório (Settings, Secrets and variables, Actions), crie `GROQ_API_KEY` e `BLOB_READ_WRITE_TOKEN` (o token do mesmo Blob onde estão os CSVs).
+1. Nos segredos do repositório (Settings, Secrets and variables, Actions), crie `GROQ_API_KEY`, `ANTHROPIC_API_KEY` (opcional: assume quando a cota do Groq acaba, até US$ 3 por execução) e `BLOB_READ_WRITE_TOKEN` (o token do mesmo Blob onde estão os CSVs).
 2. Leve o código para a `main`: o GitHub só agenda o que está no branch padrão.
 3. Para aproveitar análises feitas localmente, envie `dados/analises.json` ao Blob, com esse nome, antes da primeira rodada.
 4. Dispare a primeira em Actions, "Rodada da IA", "Run workflow".
@@ -89,7 +89,7 @@ A cota do Groq é da conta: rodar os scripts na máquina com a mesma chave gasta
 | --- | --- | --- |
 | Chamadas por investigação | até 6 | da aplicação |
 | Chamadas por caso executado | 1, ou 2 se o texto for recusado | da aplicação |
-| Chamadas por dia | 100 | do Groq, na conta do projeto |
+| Chamadas por dia | 1.000 | da aplicação (o mesmo do plano grátis do Groq) |
 | Tokens por minuto | 8.000 | do Groq, na conta do projeto |
 | Tokens por dia | 200.000 | do Groq, na [tabela pública](https://console.groq.com/docs/rate-limits) |
 
@@ -104,7 +104,7 @@ Investigações: medido em 5 investigações reais, em 17/12/2026. É uma amostr
 | Uma investigação (média) | 2,2 | 3.900 | 1.100 | 5.000 (de 4.200 a 7.400) |
 | 25 investigações | 55 | 98.000 | 28.000 | 126.000 |
 
-Pela média, os limites do Groq comportam cerca de 39 investigações por dia. As 20 leituras do catálogo, em 18/12/2026, gastaram 20 chamadas e 19.598 tokens, uma vez só. A execução de 20 casos, em 19/12/2026, gastou 20 chamadas e 17.362 tokens (cerca de 870 por caso). A regra libera 627 casos para hoje: no limite de 100 chamadas por dia, o agente leva 7 dias para passar por todos no plano sem pagar.
+Pela média, os limites do Groq comportam cerca de 39 investigações por dia. As 20 leituras do catálogo, em 18/12/2026, gastaram 20 chamadas e 19.598 tokens, uma vez só. A execução de 20 casos, em 19/12/2026, gastou 20 chamadas e 17.362 tokens (cerca de 870 por caso). A regra libera 627 casos para hoje: no limite de 200.000 tokens por dia do Groq, são cerca de 3 dias para passar por todos no plano sem pagar.
 
 ### Custo
 

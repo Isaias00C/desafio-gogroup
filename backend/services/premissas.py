@@ -12,7 +12,7 @@ PRECOS_POR_MILHAO = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0
 PRECO_DE_MODELO_DESCONHECIDO = (15.00, 75.00)
 TETO_ANTHROPIC_USD = 3.00  # por execução de um script; ANTHROPIC_TETO_USD troca
 # Plano grátis do Groq. A aplicação conta o que usou no dia e para antes de ele recusar.
-COTA_DO_GROQ = {"chamadas_por_dia": 100, "tokens_por_dia": 200_000, "tokens_por_minuto": 8000}
+COTA_DO_GROQ = {"chamadas_por_dia": 1000, "tokens_por_dia": 200_000, "tokens_por_minuto": 8000}
 
 # Do desafio (parametros.md)
 CAPACIDADE_DIA = 150
