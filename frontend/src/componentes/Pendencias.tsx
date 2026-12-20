@@ -1,11 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { foiAprovado, useAprovacoes } from '../aprovacoes.ts'
 import { abrirCaso } from '../caso.ts'
-import { numero } from '../formato.ts'
+import { numero, plural } from '../formato.ts'
 import { nomeDaTrava } from '../travas.ts'
 import type { Pendencia, Pendencias as Dados } from '../tipos.ts'
 import { mudarUrl, paginaDe, useParametros } from '../url.ts'
 import Decisao from './Decisao.tsx'
 import CasoAberto from './DetalheCaso.tsx'
+import Link from './Link.tsx'
 import Paginacao from './Paginacao.tsx'
 import TabelaCasos, { type Coluna } from './TabelaCasos.tsx'
 import Termo from './Termo.tsx'
@@ -67,7 +69,9 @@ const colunas: Coluna<Linha>[] = [
   {
     id: 'decisao',
     titulo: 'Decisão',
-    celula: (c) => <Decisao codigo={c.order_id} tipo={c.tipo} acao={c.acao} chave={c.order_id} />,
+    celula: (c) => (
+      <Decisao codigo={c.order_id} tipo={c.tipo} acao={c.acao} acaoRotulo={c.acao_rotulo} chave={c.order_id} />
+    ),
   },
 ]
 
@@ -89,10 +93,25 @@ export default function Pendencias({ dados, link }: Props) {
     const antes = anterior.current
     anterior.current = aberto
     if (!antes || aberto) return
-    document.querySelector<HTMLElement>(`[data-caso="${CSS.escape(antes)}"]`)?.focus()
+    const linha = document.querySelector<HTMLElement>(`[data-caso="${CSS.escape(antes)}"]`)
+    // O caso aprovado na janela já não tem linha: o foco fica na lista.
+    ;(linha ?? inicio.current)?.focus()
   }, [aberto])
 
-  const itens: Linha[] = dados.itens.map((item, i) => ({ ...item, ordem: i + 1 }))
+  const aprovacoes = useAprovacoes()
+  // O aprovado sai daqui e passa para "Exceções tratadas"; `ordem` continua sendo o lugar na lista do dia.
+  const itens: Linha[] = dados.itens
+    .map((item, i) => ({ ...item, ordem: i + 1 }))
+    .filter((c) => !foiAprovado(aprovacoes, c.order_id, c.acao))
+  const aprovados = dados.itens.length - itens.length
+  const antesAprovados = useRef(aprovados)
+
+  // A linha aprovada na lista some com o botão: o foco vai para a lista, não para o começo da página.
+  useEffect(() => {
+    if (aprovados > antesAprovados.current && !aberto) inicio.current?.focus({ preventScroll: true })
+    antesAprovados.current = aprovados
+  }, [aprovados, aberto])
+
   const paginas = Math.max(1, Math.ceil(itens.length / POR_PAGINA))
   const pagina = Math.min(paginas, paginaDe(parametros, 'pagina'))
   const naPagina = itens.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
@@ -104,8 +123,13 @@ export default function Pendencias({ dados, link }: Props) {
   }
 
   return (
-    <div className="pilha" ref={inicio}>
-      {dados.total === 0 ? (
+    <div className="pilha" ref={inicio} tabIndex={-1}>
+      {aprovados > 0 && (
+        <p className="aviso" role="status">
+          Você aprovou {plural(aprovados, 'caso', 'casos')}. <Link href="?aba=ia">Ver em Exceções tratadas</Link>
+        </p>
+      )}
+      {itens.length === 0 ? (
         <p className="aviso">Nada depende de você hoje.</p>
       ) : (
         <TabelaCasos

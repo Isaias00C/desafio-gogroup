@@ -6,12 +6,13 @@ type Props = {
   codigo: string
   tipo: TipoPendencia
   acao: string
+  acaoRotulo: string
   /** Onde a resposta fica guardada. Os casos simulados usam uma chave própria. */
   chave: string
 }
 
 /** O que fazer num caso. Aprovar e recusar ficam só neste navegador; os demais são do operador, sem escolha. */
-export default function Decisao({ codigo, tipo, acao, chave }: Props) {
+export default function Decisao({ codigo, tipo, acao, acaoRotulo, chave }: Props) {
   const registro = useAprovacoes()[chave]
   const resposta = registro?.decisao === acao ? registro.situacao : undefined
   const area = useRef<HTMLDivElement>(null)
@@ -28,7 +29,7 @@ export default function Decisao({ codigo, tipo, acao, chave }: Props) {
 
   function responder(situacao: Situacao | null) {
     respondeuAqui.current = true
-    registrar(chave, acao, situacao)
+    registrar(chave, acao, situacao, acaoRotulo)
   }
 
   return (

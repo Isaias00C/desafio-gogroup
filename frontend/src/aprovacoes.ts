@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react'
 // A resposta (aprovar ou recusar) fica só neste navegador: o link é público e sem login (ver docs/api.md).
 
 export type Situacao = 'aprovada' | 'recusada'
-type Registro = { situacao: Situacao; decisao: string }
+/** `rotulo` e `quando` faltam nas respostas guardadas por versões anteriores. */
+type Registro = { situacao: Situacao; decisao: string; rotulo?: string; quando?: string }
 
 export const RESPOSTAS: Record<Situacao, string> = {
   aprovada: '✓ Você aprovou',
@@ -46,9 +47,10 @@ function assinar(avisar: () => void) {
 }
 
 /** Guarda a situação de uma decisão. Nula desfaz. */
-export function registrar(pedido: string, decisao: string, situacao: Situacao | null) {
+export function registrar(pedido: string, decisao: string, situacao: Situacao | null, rotulo?: string) {
   const { [pedido]: _, ...outros } = ler()
-  registros = situacao ? { ...outros, [pedido]: { situacao, decisao } } : outros
+  const quando = new Date().toISOString()
+  registros = situacao ? { ...outros, [pedido]: { situacao, decisao, rotulo, quando } } : outros
   try {
     localStorage.setItem(CHAVE, JSON.stringify(registros))
   } catch {
@@ -56,6 +58,10 @@ export function registrar(pedido: string, decisao: string, situacao: Situacao | 
   }
   avisarTodos()
 }
+
+/** Se o caso já foi aprovado para esta decisão: aí ele sai da lista em aberto. */
+export const foiAprovado = (registros: Registros, chave: string, decisao: string) =>
+  registros[chave]?.situacao === 'aprovada' && registros[chave].decisao === decisao
 
 /** As respostas guardadas, por pedido. Só valem enquanto a decisão do pedido for a mesma. */
 export const useAprovacoes = () => useSyncExternalStore(assinar, () => registros)

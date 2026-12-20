@@ -315,7 +315,7 @@ Um pedido investigado passa a ter `origem: "ia"`, com a decisão, o custo e o va
 
 ## Aprovação
 
-Fica só no navegador de quem está usando (`localStorage`), porque o link é público e sem login. Aprovar não envia nada de verdade, e a tela precisa dizer isso.
+Fica só no navegador de quem está usando (`localStorage`), porque o link é público e sem login. Aprovar não envia nada de verdade, e a tela precisa dizer isso. O caso aprovado sai de "Exceções em aberto" e aparece em "Exceções tratadas", só naquele navegador, com a opção de desfazer. O recusado continua em aberto.
 
 ---
 
