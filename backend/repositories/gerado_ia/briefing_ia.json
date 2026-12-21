@@ -1,5 +1,12 @@
 {
- "entrada": "0d8ae2f480e130d1",
+ "sobre": {
+  "gestao": [
+   "Hoje, 128 ações esperam aprovação. A principal causa apontada pelo agente é Transportadora: Carga Norte, com R$ 10.373,77 em risco."
+  ],
+  "operador": [
+   "Siga a ordem da lista. Os primeiros 30 são atrasos longos; os demais seguem o plano do dia do agente."
+  ]
+ },
  "provedor": "anthropic",
  "modelo": "claude-haiku-5-5",
  "tokens": {
@@ -7,9 +14,9 @@
   "saida": 183
  },
  "custo_usd": 0.000174,
- "gerado_em": "2026-12-21T14:53:06Z",
+ "gerado_em": "2026-12-21T17:51:35Z",
  "gestao": [
-  "Hoje, 132 ações aguardam aprovação. A principal causa apontada pelo agente é a Transportadora Carga Norte, com R$ 10.373,77 em risco."
+  "Hoje, 128 ações aguardam aprovação. A principal causa apontada pelo agente é Transportadora: Carga Norte, com R$ 10.373,77 em risco."
  ],
  "operador": [
   "Siga a ordem da lista. Os primeiros 30 são atrasos longos. Os demais seguem o plano do dia do agente."

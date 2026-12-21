@@ -225,6 +225,13 @@ def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia:
     }
 
 
+def decidir(excecao: Excecao, contexto: Contexto, conversar: Conversar, tempo_limite: float) -> dict:
+    """Pede a decisão ao modelo, com o provedor, os tokens e o custo dela. Não grava nem aplica as travas."""
+    medidor = Medidor(conversar)
+    decisao = analise.analisar(excecao, fatos_do_caso(excecao, contexto), medidor, tempo_limite, contexto.operacao)
+    return {**medidor.registro(), **decisao}
+
+
 class Analises:
     def __init__(self, rotulo: str = "", gravar_no_blob: bool = False) -> None:
         self._arquivo = ArquivoDeAnalises(analise.VERSAO, rotulo, gravar_no_blob)
@@ -267,13 +274,9 @@ class Analises:
         self, excecao: Excecao, contexto: Contexto, conversar: Conversar, tempo_limite: float = TEMPO_LIMITE
     ) -> dict:
         """Pede a decisão ao modelo e grava. O desfecho é calculado por `fechar`."""
-        medidor = Medidor(conversar)
-        decisao = analise.analisar(
-            excecao, fatos_do_caso(excecao, contexto), medidor, tempo_limite, contexto.operacao
-        )
+        decisao = decidir(excecao, contexto, conversar, tempo_limite)
         guardada = {
             **self._base(excecao, contexto),
-            **medidor.registro(),
             **decisao,
             "concorda_com_regra": decisao["acao"] == excecao.decisao.acao if decisao["acao"] else None,
         }

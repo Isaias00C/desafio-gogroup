@@ -53,7 +53,7 @@ def ler_csv(nome: str, pasta: Path | None = None) -> list[dict[str, str]]:
 
 
 def gravar_no_blob(nome: str, conteudo: bytes) -> None:
-    """Só a rodada da IA grava no Blob, e só com `--blob`. O site apenas lê."""
+    """Quem grava é a rodada da IA, com `--blob`. O site só marca as vagas da análise ao vivo."""
     try:
         blob.put_blob(
             nome, conteudo, access="private", content_type="application/json", allow_overwrite=True,
@@ -62,6 +62,14 @@ def gravar_no_blob(nome: str, conteudo: bytes) -> None:
     except (BlobError, httpx2.HTTPError) as erro:
         registro.error("Falha ao gravar %s no Vercel Blob: %s", nome, type(erro).__name__)
         raise ArquivoIndisponivel(f"Não foi possível gravar {nome} no Vercel Blob.") from erro
+
+
+def contar_no_blob(prefixo: str) -> int:
+    """Quantos arquivos há com este começo de nome."""
+    try:
+        return sum(1 for _ in blob.query_blobs(prefix=prefixo))
+    except (BlobError, httpx2.HTTPError) as erro:
+        raise ArquivoIndisponivel(f"Não foi possível contar {prefixo} no Vercel Blob.") from erro
 
 
 def _do_blob(nome: str) -> bytes:

@@ -27,6 +27,7 @@ pytestmark = pytest.mark.usefixtures("sem_liberacao")
 ALTO_VALOR = Cliente(n_pedidos=4, receita_acumulada=2000.0)
 POUCO_VALOR = Cliente(n_pedidos=1, receita_acumulada=1.0)
 CAMPOS = {
+    "pode_analisar",
     "order_id", "tipo", "acao", "acao_rotulo", "posicao", "reserva_atraso", "outra_impressora", "excecao",
     "cliente", "probabilidades", "risco", "por_que_pessoa", "opcoes", "outras_excecoes", "sugestao",
     "analise_ia",

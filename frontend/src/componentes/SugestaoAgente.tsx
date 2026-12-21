@@ -3,10 +3,9 @@ import type { DetalheCaso } from '../tipos.ts'
 
 const CONFIANCA = { alta: 'alta', media: 'média', baixa: 'baixa' } as const
 
-/** Quem marca a opção: a decisão da regra, a sugestão da IA, ou as duas. */
+/** Quem marca a opção. Com decisão da IA, é ela; a regra só aparece no caso que a IA ainda não decidiu. */
 function marca(opcao: DetalheCaso['opcoes'][number], { sugestao, analise_ia: analise }: DetalheCaso) {
-  // A IA discordou da regra e a ação dela é a que vale.
-  if (opcao.escolhida && analise?.concorda_com_regra === false && analise.acao === opcao.acao) return 'Decisão da IA'
+  if (opcao.escolhida && analise?.acao === opcao.acao) return 'Decisão da IA'
   // No caso que o agente não atendeu, ninguém sugere a ação: ela é a que a regra indicava.
   if (sugestao.passou_para_pessoa) return opcao.escolhida ? 'Indicada pela regra' : null
   const daIa = sugestao.origem === 'ia' && opcao.acao === sugestao.acao

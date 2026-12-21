@@ -97,7 +97,7 @@ Abra http://localhost:5173. A tela inicial mostra o resumo dos pedidos e os dois
 
 O backend lê os arquivos do desafio na pasta `dados/`, na raiz do projeto. Para usar outra pasta, defina a variável de ambiente `DADOS_DIR`. Sem os arquivos, a tela avisa que os dados não foram encontrados.
 
-No site publicado, os mesmos três CSVs e o que a IA gravou ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. O site só lê: quem grava no Blob é a rodada diária.
+No site publicado, os mesmos três CSVs e o que a IA gravou ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. Quem grava as decisões é a rodada diária; o site só marca no Blob quantas análises ao vivo já fez no dia.
 
 Testes do backend: `uv run pytest`, dentro de `backend/`.
 
@@ -105,7 +105,9 @@ Testes do backend: `uv run pytest`, dentro de `backend/`.
 
 O agente usa o modelo `openai/gpt-oss-120b`, pelo [Groq](https://console.groq.com) (plano grátis), e, quando a cota do **dia** acaba e há chave da Anthropic, o `claude-haiku-5-5` (pago). As chamadas passam por uma camada única, com [LangChain](https://python.langchain.com) (`agente/provedores.py` e `agente/roteador.py`). O limite por minuto só espera: não troca de modelo. O gasto na Anthropic tem teto por execução (`ANTHROPIC_TETO_USD`, US$ 3). Cada resultado guarda o provedor, o modelo e os tokens.
 
-O site não chama o modelo: abrir ou usar a página não gasta nada. Quem chama são a rodada diária e estes scripts, em `backend/`:
+Abrir a página não chama o modelo. No site, só o botão **Analisar este caso agora**, dentro de cada caso de "Exceções em aberto", chama: o agente analisa o caso na hora e a tela mostra cada passo. O resultado não muda a fila. Como o link é público, há limite de 20 análises por dia e 5 por visitante, e cada uma custa cerca de US$ 0,002. Para ligar o botão no site publicado, crie `ANTHROPIC_API_KEY` nas variáveis de ambiente do projeto no Vercel; sem ela, ele não aparece.
+
+Fora isso, quem chama são a rodada diária e estes scripts, em `backend/`:
 
 ```
 uv run python -m scripts.rodada                        # a rodada inteira: causas, política, plano, análises e envio simulado

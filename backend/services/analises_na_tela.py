@@ -163,6 +163,11 @@ def no_detalhe(vista: dict | None) -> dict | None:
     return {c: valor for c, valor in vista.items() if c not in ("order_id", "como", "custo_acao", "outra_impressora")}
 
 
+def sem_gravar(excecao: Excecao, final: dict) -> dict:
+    """Uma análise que acabou de sair do modelo, no formato do caso aberto."""
+    return no_detalhe(_vista(excecao, final))
+
+
 def _reservado(texto: str | None) -> str | None:
     """Tira as frases com dado que a lista não leva. Sem frase nenhuma, None."""
     if not texto:

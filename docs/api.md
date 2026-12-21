@@ -7,7 +7,7 @@ Regras gerais:
 - Tudo em JSON, com valores em reais como número (`1234.56`) e datas como `AAAA-MM-DD`. Quem formata é o front.
 - "Hoje" é sempre 30/09/2026, a data de referência dos dados.
 - Os códigos (`reenviar`, `atraso_entrega`) vão sem acento. Os textos para a tela vão em `rotulo`, `motivo` e parecidos.
-- Todas as rotas são `GET`. **Nenhuma chama o modelo de IA:** o servidor só lê o que os scripts já gravaram.
+- Todas as rotas são `GET` e só leem o que os scripts já gravaram, menos uma: `POST /api/pendencias/{order_id}/analise` chama o modelo de IA na hora, e não grava a decisão.
 - Erros seguem o padrão do FastAPI: `{"detail": "..."}`. Sem os arquivos de dados, a API responde 503 com uma mensagem clara.
 - Nas rotas com lista, `pagina` começa em 1 e `por_pagina` vai até 150 (padrão 50).
 - Nos exemplos, os números são zeros e os pedidos são inventados.
@@ -18,6 +18,7 @@ Regras gerais:
 | [`/api/resumo`](#get-apiresumo) | Os totais do dia |
 | [`/api/pendencias`](#get-apipendencias) | A lista de hoje do time |
 | [`/api/pendencias/{order_id}`](#get-apipendenciasorder_id) | Um caso da lista, com os dados do pedido |
+| [`POST /api/pendencias/{order_id}/analise`](#post-apipendenciasorder_idanalise) | A IA analisa o caso na hora, passo a passo |
 | [`/api/analises`](#get-apianalises) | O que a IA decidiu em cada pedido |
 | [`/api/analises/andamento`](#get-apianalisesandamento) | O que a IA está analisando agora |
 | [`/api/liberados`](#get-apiliberados) | Reenvios, refações e reembolsos que saíram sem aprovação |
@@ -304,6 +305,23 @@ Em `analise_ia`:
 
 Custo, valor, chances e risco saem sempre do cálculo. A IA escolhe a ação e escreve os textos, que o código confere. Um campo reprovado na conferência vem `null`.
 
+`pode_analisar` diz se o servidor tem `ANTHROPIC_API_KEY`. A do Groq não basta: uma análise passa dos tokens por minuto do plano grátis. Sem ela, a tela não mostra o botão da análise ao vivo.
+
+## POST /api/pendencias/{order_id}/analise
+
+O agente analisa um caso da lista de hoje, com as mesmas instruções, conferência e travas da rodada. A resposta chega aos poucos, em `application/x-ndjson`: um JSON por linha.
+
+```json
+{"evento": "passo", "texto": "Investigou a causa provável"}
+{"evento": "resultado", "analise": {}, "mesma_acao": true, "segundos": 0.0, "tokens": 0, "custo_usd": 0.0}
+```
+
+- A última linha é `resultado` ou `{"evento": "erro", "texto": "..."}`. `analise` tem o formato de `analise_ia`.
+- `mesma_acao` compara com a decisão em vigor. É `null` quando a conferência recusou as duas respostas.
+- **Não grava a decisão** e não muda a fila nem os totais: quem escreve `analises.json` é só a rodada.
+- Limites: 20 por dia, somando todos os servidores ligados ao mesmo Blob (o da sua máquina também, se o `.env` apontar para ele), 5 por visitante, US$ 0,05 e 55 segundos por análise. O do visitante é aproximado, porque cada servidor conta o seu.
+- Erros antes de começar: 404 (fora da lista de hoje), 429 (limite) e 503 (sem `ANTHROPIC_API_KEY`).
+
 ## GET /api/analises
 
 O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` e `por_pagina`.
@@ -529,7 +547,7 @@ As maiores causas das exceções, apontadas pelo agente. Só concentração: os 
 
 - `gargalos` traz até 3 causas de `/api/causas`, na mesma ordem.
 - `feito.resolvidos` (resolvidos e reenviados), `com_pessoa` e `aguardando_aprovacao` vêm da simulação, no último dia.
-- `autor` é `ia` quando as frases são do modelo; senão, `regra`. A redação da IA só entra se tiver exatamente os números do texto do código e se foi escrita sobre o texto que vale hoje.
+- `autor` é `ia` quando as frases são do modelo; senão, `regra`. A redação da IA vale enquanto a frase do código for a mesma. Quando só os números mudam, o código põe os de hoje no texto dela; se muda a causa principal, volta a frase do código até `redigir_briefing` rodar de novo.
 
 ## GET /api/corrida
 
@@ -653,7 +671,7 @@ Os scripts ficam em `backend/scripts/` e rodam com `uv run python -m scripts.<no
 
 `investigar_lote` e `executar_agente` são de versões anteriores: o que o primeiro gera só aparece em caso sem decisão da IA, e o segundo está desligado.
 
-Os arquivos sem pasta na tabela ficam em `dados/` ou, no site publicado, no Vercel Blob privado. O site só lê.
+Os arquivos sem pasta na tabela ficam em `dados/` ou, no site publicado, no Vercel Blob privado. O site só lê esses arquivos. O que ele grava lá são as marcas de `ao_vivo/`, uma por análise ao vivo, vazias e sem dizer quem pediu.
 
 ### A rodada diária
 

@@ -105,9 +105,11 @@ def chaves(valor):
 
 
 def test_so_existem_estas_rotas():
-    esperadas = [*ROTAS[:3], "/api/pendencias/{order_id}", *ROTAS[3:]]
+    ao_vivo = "/api/pendencias/{order_id}/analise"
+    esperadas = [*ROTAS[:3], "/api/pendencias/{order_id}", ao_vivo, *ROTAS[3:]]
     assert [r.path for r in app.routes if isinstance(r, APIRoute)] == esperadas
-    assert all(r.methods == {"GET"} for r in app.routes if isinstance(r, APIRoute))
+    # Só a análise ao vivo chama o modelo, e só ela não é GET.
+    assert [r.path for r in app.routes if isinstance(r, APIRoute) and r.methods != {"GET"}] == [ao_vivo]
 
 
 @pytest.mark.parametrize("rota", ["/api/excecoes", "/api/excecoes/T1", "/api/excecoes/filtros", "/api/envios"])

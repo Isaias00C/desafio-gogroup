@@ -1,7 +1,8 @@
 """A IA redige o briefing que o código montou. Uso: uv run python -m scripts.redigir_briefing
 
 Vão para o modelo só os textos com os totais, sem dado de pedido. O resultado só é gravado
-se os números forem os mesmos. Rode de novo quando os números mudarem.
+se os números forem os mesmos. Rode de novo quando a frase mudar, como numa causa principal nova: os números o
+código atualiza sozinho.
 """
 
 import os
@@ -43,7 +44,7 @@ def main() -> None:
         redigido = None
     if redigido:
         guardada = {
-            "entrada": briefing.assinatura(base),
+            "sobre": briefing.textos(base),
             **medidor.registro(),
             "gerado_em": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             **{parte: redigido[parte] for parte in briefing.PARTES},

@@ -1,13 +1,12 @@
 """Briefing da gestão e do operador, montado pelo código a partir dos números calculados.
 
 A tela mostra os números; o único texto é uma frase de destaque por perfil.
-A IA pode redigir essas frases, pelo script `scripts/redigir_briefing.py`. O texto dela só
-entra se os números forem os mesmos e se foi escrito sobre o texto que vale hoje; abrir a
-página nunca depende do modelo.
+A IA pode redigir essas frases, pelo script `scripts/redigir_briefing.py`. O texto dela vale enquanto a
+frase do código for a mesma, a não ser pelos números: quando só eles mudam, o código põe os de hoje no
+lugar. Se muda a causa principal ou a ordem da lista, volta a frase do código até a IA escrever de novo.
+Abrir a página nunca depende do modelo.
 """
 
-import hashlib
-import json
 import re
 from collections import Counter
 from collections.abc import Sequence
@@ -138,13 +137,25 @@ def _item(pergunta: str, resposta: str) -> dict[str, str]:
 # Redação da IA
 
 
-def assinatura(briefing: dict) -> str:
-    base = [briefing[parte] for parte in PARTES]
-    return hashlib.sha256(json.dumps(base, ensure_ascii=False).encode()).hexdigest()[:16]
+def textos(briefing: dict) -> dict[str, list[str]]:
+    """As frases do código sobre as quais a IA escreve. Ficam guardadas junto da redação."""
+    return {parte: [item["resposta"] for item in briefing[parte]] for parte in PARTES}
 
 
 def _numeros(texto: str) -> Counter:
     return Counter(n.translate(_SEM_ESPACO) for n in _NUMERO.findall(texto))
+
+
+def _atualizar(texto: str, antes: str, agora: str) -> str | None:
+    """O texto da IA com os números de hoje. None se a frase do código mudou em mais do que números."""
+    if _NUMERO.sub("#", antes) != _NUMERO.sub("#", agora):
+        return None
+    novos: dict[str, str] = {}
+    for velho, novo in zip(_NUMERO.findall(antes), _NUMERO.findall(agora), strict=True):
+        # O mesmo número media duas coisas, e agora elas diferem: não dá para saber qual é qual.
+        if novos.setdefault(velho.translate(_SEM_ESPACO), novo) != novo:
+            return None
+    return _NUMERO.sub(lambda m: novos.get(m[0].translate(_SEM_ESPACO), m[0]), texto)
 
 
 def conferir_redacao(briefing: dict, redigido: dict) -> list[str]:
@@ -168,11 +179,24 @@ def conferir_redacao(briefing: dict, redigido: dict) -> list[str]:
 
 
 def aplicar_redacao(briefing: dict, guardada: dict | None) -> dict:
-    """Troca as respostas pelas da IA quando ela escreveu sobre este mesmo texto."""
-    if not guardada or guardada.get("entrada") != assinatura(briefing) or conferir_redacao(briefing, guardada):
+    """Troca as respostas pelas da IA, com os números de hoje, quando ela escreveu sobre a mesma frase."""
+    if not guardada or not guardada.get("sobre"):
+        return briefing
+    hoje = textos(briefing)
+    try:
+        redigido = {
+            parte: [
+                _atualizar(texto, antes, agora)
+                for texto, antes, agora in zip(guardada[parte], guardada["sobre"][parte], hoje[parte], strict=True)
+            ]
+            for parte in PARTES
+        }
+    except (KeyError, TypeError, ValueError):
+        return briefing
+    if conferir_redacao(briefing, redigido):
         return briefing
     partes = {
-        parte: [_item(base["pergunta"], texto) for base, texto in zip(briefing[parte], guardada[parte])]
+        parte: [_item(base["pergunta"], texto) for base, texto in zip(briefing[parte], redigido[parte])]
         for parte in PARTES
     }
     return {**briefing, **partes, "autor": "ia", "gerado_em": guardada["gerado_em"]}

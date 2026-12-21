@@ -23,14 +23,14 @@ function medida({ codigo, valor, limite }: Trava) {
   return nomes.limite && limite !== null ? `${texto}. ${nomes.limite}: ${nomes.formatar(limite)}` : texto
 }
 
-type Props = { analise: Analise | null }
+type Props = { analise: Analise | null; idTitulo?: string }
 
 /** A análise da IA no caso aberto: o que o código barrou, o que ela recomenda e por quê. Nada chega a ninguém. */
-export default function AnaliseIA({ analise }: Props) {
+export default function AnaliseIA({ analise, idTitulo = 'caso-titulo-analise' }: Props) {
   return (
-    <section className="caso-sugestao caso-analise" aria-labelledby="caso-titulo-analise">
+    <section className="caso-sugestao caso-analise" aria-labelledby={idTitulo}>
       <div className="caso-sugestao-topo">
-        <h3 id="caso-titulo-analise">
+        <h3 id={idTitulo}>
           {analise?.acao_rotulo
             ? `${analise.situacao === 'passou' ? 'Decisão' : 'Recomendação'} do Agente: ${analise.acao_rotulo}`
             : 'Análise do Agente'}
@@ -83,9 +83,8 @@ function Conteudo({ analise }: { analise: Analise }) {
         </div>
       )}
       {analise.concorda_com_regra === false && (
-        <p className="caso-diverge">
-          <strong>É diferente da regra</strong>
-          , que indica {analise.acao_regra_rotulo}.
+        <p>
+          Só para comparar: um cálculo fixo, sem IA, indicaria <strong>{analise.acao_regra_rotulo}</strong>.
         </p>
       )}
       {diagnostico && (

@@ -426,6 +426,8 @@ Existe também uma lista de causas escrita à mão, em `services/causas.py`. Ela
 | Ler respostas | Uma vez por resposta do catálogo | O texto recebido (simulado) | O que a resposta diz e o próximo passo |
 | Redigir o briefing | Quando o script é rodado | Totais | O destaque da gestão e o do operador |
 
+No caso aberto, o botão **Analisar este caso agora** roda a análise de um pedido na hora e mostra cada passo. Ela não é gravada: a fila só muda com a rodada diária.
+
 Ele pode passar um caso para uma pessoa por conta própria. O que acontece depois da primeira mensagem está em [agente-acompanhamento.md](agente-acompanhamento.md).
 
 ### O que ele não pode fazer
@@ -449,7 +451,7 @@ Essa conferência usa padrões de texto. Pega os erros comuns, não todos. Respo
 
 ### Quando a IA falha
 
-O site não depende dela na hora: mostra o que já foi gravado. Se a rodada parar no meio, valem as causas, a política e as análises anteriores. Uma análise deixa de valer quando mudam os fatos do pedido ou a versão das instruções.
+O site não depende dela para funcionar: mostra o que já foi gravado. Só a análise ao vivo, que é a pedido, para. Se a rodada parar no meio, valem as causas, a política e as análises anteriores. Uma análise deixa de valer quando mudam os fatos do pedido ou a versão das instruções.
 
 ### Quanto custa
 

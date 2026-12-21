@@ -1,5 +1,5 @@
 import type { Consulta } from '../api.ts'
-import { dinheiroCurto, numero } from '../formato.ts'
+import { dinheiroCurto } from '../formato.ts'
 import type { Briefing, Liberados } from '../tipos.ts'
 import FaixaNumeros, { SemValor } from './FaixaNumeros.tsx'
 import FeitoPelaIa from './FeitoPelaIa.tsx'
@@ -40,9 +40,7 @@ export default function ResumoDia({ briefing, liberados }: Props) {
           ),
           classe: 'texto-feito',
           valor: <FeitoPelaIa consulta={liberados} />,
-          nota:
-            liberados.dados?.executados_pela_ia !== undefined &&
-            `de ${numero(liberados.dados.total)} que passaram nas travas`,
+          nota: 'sem precisar de aprovação, com envio simulado',
         },
       ]}
     />

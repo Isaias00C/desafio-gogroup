@@ -85,16 +85,11 @@ function Painel({ briefing }: { briefing: Briefing }) {
             <span className="numero-grande">
               <FeitoPelaIa consulta={liberadosHoje} />
             </span>
-            com reenvio, refação ou reembolso executado pela IA hoje
+            com reenvio, refação ou reembolso feito pela IA hoje, com {dinheiroInteiro(feito.gasto_liberado)} de gasto e
+            envio simulado
             <Termo id="execucao" />
           </p>
           {liberadosHoje.erro && <Consultado consulta={liberadosHoje}>{() => null}</Consultado>}
-          <p>
-            Passou nas travas hoje:{' '}
-            <strong>{plural(feito.liberados, 'reenvio, refação ou reembolso', 'reenvios, refações e reembolsos')}</strong>, com{' '}
-            {dinheiroInteiro(feito.gasto_liberado)} de gasto
-            <Termo id="liberado" />.
-          </p>
           <p className="descricao">
             Na simulação
             <Termo id="simulacao" /> de {numero(feito.dias)} dias úteis:

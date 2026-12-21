@@ -10,7 +10,8 @@ import sys
 
 ARQUIVOS_PROIBIDOS = {
     "pasta com os dados do desafio": r"(^|/)dados/",
-    "enunciado do desafio": r"(^|/)enunciado[^/]*$",
+    "enunciado do desafio": r"(^|/)(enunciado[^/]*|desafio[^/]*\.pdf)$",
+    "notebook, que guarda dados do desafio nas saídas": r"\.ipynb$",
     "planilha ou arquivo de dados": r"\.(csv|tsv|xlsx?|parquet|sqlite3?|db)$",
     "investigações da IA, com dados de pedidos": r"(^|/)investigacoes\.json$",
     "e-mails do agente, com dados de pedidos": r"(^|/)execucoes\.json$",

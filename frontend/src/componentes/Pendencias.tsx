@@ -40,12 +40,17 @@ function esforco({ complexidade, complexidade_origem }: Linha) {
   return ESFORCOS[complexidade] + (complexidade_origem === 'estimativa' ? '*' : '')
 }
 
-/** O que a IA achou da ação da regra. */
-function opiniao({ analise_ia: analise }: Linha) {
-  if (!analise) return 'Aguardando'
-  if (analise.concorda_com_regra === true) return 'Concorda'
-  if (analise.concorda_com_regra === false) return 'Discorda'
-  return '—'
+const CONFIANCA = { alta: 'alta', media: 'média', baixa: 'baixa' }
+
+/** De onde veio a decisão da IA que está na coluna "Ação". */
+function QuemDecidiu({ analise_ia: analise }: Linha) {
+  if (!analise) return 'Aguardando o agente'
+  return (
+    <>
+      {analise.origem === 'politica' ? 'IA, pela política' : 'IA, só deste caso'}
+      {analise.confianca && <small className="caso-regra">Confiança {CONFIANCA[analise.confianca]}</small>}
+    </>
+  )
 }
 
 const colunas: Coluna<Linha>[] = [
@@ -80,7 +85,7 @@ const colunas: Coluna<Linha>[] = [
     ),
     celula: (c) => <PorQue caso={c} />,
   },
-  { id: 'ia', titulo: 'Revisão do agente', celula: opiniao },
+  { id: 'ia', titulo: 'Quem decidiu a ação', celula: (c) => <QuemDecidiu {...c} /> },
   {
     id: 'decisao',
     titulo: 'Decisão',
