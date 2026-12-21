@@ -67,7 +67,7 @@ function Par({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 }
 
 function PorQueFicouComVoce({ caso }: { caso: DetalheCaso }) {
-  const { por_que_pessoa: p, cliente } = caso
+  const { por_que_pessoa: p } = caso
   // Reembolso tem limite próprio, e o caso que aguarda o agente ainda não passou pelas travas.
   const semExplicacao = p.regra === 'aguardando_ia' || p.regra === 'reembolso_acima_do_limite'
   const acimaDoLimite = !semExplicacao && p.custo_acao > p.limite_por_acao
@@ -75,15 +75,6 @@ function PorQueFicouComVoce({ caso }: { caso: DetalheCaso }) {
   if (acimaDoLimite) {
     explicacoes.push(
       `A ação custa ${dinheiro(p.custo_acao)}; a trava deixa sair sem aprovação até ${dinheiro(p.limite_por_acao)} por ação.`,
-    )
-  }
-  if (p.regra === 'cliente_com_varias_excecoes') {
-    const abertas = plural(cliente.excecoes_abertas, 'exceção aberta', 'exceções abertas')
-    explicacoes.push(
-      `Este cliente tem ${abertas}. A partir de ${p.excecoes_por_cliente}, as travas não deixam nada sair sozinho para ele` +
-        (acimaDoLimite
-          ? '.'
-          : `, mesmo com a ação abaixo do limite: ela custa ${dinheiro(p.custo_acao)} e o limite é ${dinheiro(p.limite_por_acao)}.`),
     )
   }
   return (

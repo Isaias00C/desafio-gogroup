@@ -1,5 +1,7 @@
 # Explicação do projeto
 
+> **Atualização de 21/12/2026.** A IA passou a ser o motor: ela escreve a política de cada grupo de casos, e a regra descrita nas seções 6, 7 e 9 virou só comparação. Os números daqui são da regra. O funcionamento atual está no [README](../README.md) e nas [regras do agente](../backend/agente/docs/regras-do-agente.md), seção 10.
+
 O que o projeto faz, por que foi feito assim, de onde vem cada número e o que ainda é frágil.
 
 Os resultados em reais foram calculados rodando o código atual sobre os dados do desafio. Os exemplos de conta usam pedidos inventados.

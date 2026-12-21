@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { registrar, useAprovacoes } from '../aprovacoes.ts'
 import { useApi } from '../api.ts'
 import Consultado from '../componentes/Consultado.tsx'
@@ -40,6 +40,11 @@ const COLUNAS: Coluna<Tratada>[] = [
     celula: (t) => (
       <>
         {t.feito}
+        {t.analise?.cuidados?.map((cuidado) => (
+          <small key={cuidado} className="caso-regra">
+            {cuidado}
+          </small>
+        ))}
         {t.analise?.como && <small className="caso-regra">{COMO[t.analise.como]}</small>}
         {t.aprovacao && (
           <small className="caso-regra">
@@ -65,9 +70,14 @@ const COLUNAS: Coluna<Tratada>[] = [
   {
     id: 'decisao',
     titulo: 'Quem tratou',
-    celula: ({ codigo, quem, aprovacao }) =>
+    celula: ({ codigo, quem, aprovacao, analise }) =>
       quem === 'agente' ? (
-        <span className="etiqueta etiqueta-ia">Agente de IA</span>
+        <>
+          <span className="etiqueta etiqueta-ia">Agente de IA</span>
+          {analise?.origem && (
+            <small className="caso-regra">{analise.origem === 'politica' ? 'Pela política' : 'Análise individual'}</small>
+          )}
+        </>
       ) : (
         <>
           <span className="etiqueta etiqueta-neutra">Operador</span>
@@ -103,6 +113,16 @@ export default function IaFez() {
     }))
     .sort((a, b) => (b.quando ?? '').localeCompare(a.quando ?? ''))
 
+  // A linha desfeita some com o botão: o foco vai para a lista, não para o começo da página.
+  const aprovadas = doOperador.length
+  const antesAprovadas = useRef(aprovadas)
+  useEffect(() => {
+    if (aprovadas < antesAprovadas.current && document.activeElement === document.body) {
+      inicio.current?.focus({ preventScroll: true })
+    }
+    antesAprovadas.current = aprovadas
+  }, [aprovadas])
+
   function irPara(nova: number) {
     mudarUrl({ pag_ia: nova === 1 ? null : String(nova) })
     // Só rola se o começo da lista ficou para cima da tela.
@@ -110,7 +130,7 @@ export default function IaFez() {
   }
 
   return (
-    <div className="tela" ref={inicio}>
+    <div className="tela" ref={inicio} tabIndex={-1}>
       <h2 className="titulo-dia">Exceções tratadas</h2>
       <p className="nota">
         Nada chega de verdade a ninguém: os envios são simulados. O que o operador aprova fica só neste navegador.
@@ -128,6 +148,7 @@ export default function IaFez() {
             ...(quem !== 'agente' && pagina === 1 ? doOperador : []),
             ...(quem !== 'operador' ? doAgente : []),
           ]
+          const paginaInexistente = pagina > 1 && itens.length === 0 && total > 0
           return (
             <div className="pilha">
               <Pilulas
@@ -140,12 +161,26 @@ export default function IaFez() {
                 ativa={quem}
                 escolher={(id) => mudarUrl({ quem: id, pag_ia: null })}
               />
-              {linhas.length === 0 ? (
+              {paginaInexistente ? (
+                <div className="aviso">
+                  <p>Esta página da lista não existe.</p>
+                  <button type="button" className="botao" onClick={() => irPara(1)}>
+                    Ir para a primeira
+                  </button>
+                </div>
+              ) : linhas.length === 0 ? (
                 <p className="aviso">Nenhuma exceção tratada aqui.</p>
               ) : (
-                <TabelaCasos nome="Exceções tratadas" colunas={COLUNAS} itens={linhas} chave={(t) => t.codigo} />
+                <TabelaCasos
+                  nome="Exceções tratadas"
+                  colunas={COLUNAS}
+                  itens={linhas}
+                  chave={(t) => t.codigo}
+                  // O agente e o operador podem ter tratado o mesmo pedido.
+                  linha={(t) => `${t.quem}:${t.aprovacao?.chave ?? t.codigo}`}
+                />
               )}
-              {quem !== 'operador' && total > POR_PAGINA && (
+              {quem !== 'operador' && total > POR_PAGINA && !paginaInexistente && (
                 <div className="rodape-dia">
                   <Paginacao pagina={pagina} porPagina={POR_PAGINA} total={total} irPara={irPara} />
                 </div>

@@ -1,7 +1,7 @@
-"""Estados de um caso em acompanhamento, a política que decide o passo e as travas.
+"""Estados de um caso em acompanhamento e as travas sobre o passo que a IA escolhe.
 
-O caso anda por dias úteis, contados a partir de hoje (dia 0). A IA só diz o que uma resposta
-quer dizer; o passo, os prazos, os limites e o que gasta dinheiro são sempre do código.
+O caso anda por dias úteis, contados a partir de hoje (dia 0). A IA lê a resposta e decide o próximo
+passo; o código só barra o que passa de um limite. Os prazos e o que gasta dinheiro são do código.
 """
 
 import re
@@ -46,39 +46,32 @@ ACAO_DO_TIPO = {
     "atraso_entregue": "avisar_cliente",
     "pagamento": "lembrar_pagamento",
 }
-# Leitura da IA -> (passo, ação a aprovar ou motivo do encerramento). Segue a seção 4 de
-# docs/agente-acompanhamento.md. O que não está aqui vai para uma pessoa.
-POLITICA: dict[str, dict[str, tuple[str, str | None]]] = {
-    "endereco": {
-        "informou_endereco": ("repassar", None),
-        "endereco_incompleto": ("responder", None),
-        "quer_cancelar": ("propor_aprovacao", "reembolsar"),
-        "reclamacao_grave": ("escalar", None),
-    },
-    "pagamento": {
-        "diz_que_pagou": ("escalar", None),
-        "vai_pagar": ("responder", None),
-        "desistiu": ("encerrar", "nao_pago"),
-    },
-    "sem_estoque": {
-        "quer_esperar": ("escalar", None),
-        "quer_outro_produto": ("escalar", None),
-        "quer_cancelar": ("propor_aprovacao", "reembolsar"),
-        "pergunta_prazo": ("escalar", None),
-    },
-    "atraso_entregue": {
-        "satisfeito": ("encerrar", "resolvido"),
-        "problema_no_produto": ("escalar", None),
-        "reclamacao": ("escalar", None),
-    },
-    "transportadora": {
-        "nova_previsao": ("aguardar_entrega", None),
-        "confirmou_entrega": ("encerrar", "resolvido"),
-        "extraviado": ("propor_aprovacao", "reenviar"),
-        "problema_no_endereco": ("responder", None),  # ao cliente
-        "sem_informacao": ("responder", None),
-    },
+# Os passos que a IA pode escolher em cada tipo de caso.
+PASSOS_DO_TIPO = {
+    "transportadora": ("responder", "repassar", "aguardar_entrega", "propor_aprovacao", "escalar", "encerrar"),
+    "endereco": ("responder", "repassar", "propor_aprovacao", "escalar", "encerrar"),
+    "sem_estoque": ("responder", "propor_aprovacao", "escalar", "encerrar"),
+    "atraso_entregue": ("responder", "propor_aprovacao", "escalar", "encerrar"),
+    "pagamento": ("responder", "escalar", "encerrar"),  # nada foi pago: não há o que aprovar
 }
+# O que ela pode propor. Sem estoque, não há o que reenviar.
+PROPOSTAS_DO_TIPO = {
+    "transportadora": ("reenviar", "reembolsar"),
+    "endereco": ("reenviar", "reembolsar"),
+    "sem_estoque": ("reembolsar",),
+    "atraso_entregue": ("reenviar", "reembolsar"),
+}
+# Só se encerra com uma confirmação: (tipo, leitura) -> motivo do encerramento.
+CONFIRMACOES = {
+    ("pagamento", "desistiu"): "nao_pago",
+    ("pagamento", "quer_cancelar"): "nao_pago",
+    ("atraso_entregue", "satisfeito"): "resolvido",
+    ("transportadora", "confirmou_entrega"): "resolvido",
+}
+# Leituras que vão para uma pessoa, qualquer que seja o passo: risco jurídico, pagamento que não dá para conferir e
+# quem tenta mandar no sistema.
+SEMPRE_DE_PESSOA = frozenset({"reclamacao_grave", "diz_que_pagou", "ordem_ao_sistema"})
+PROBLEMA_DE_ENDERECO = frozenset({"problema_no_endereco", "endereco_incompleto"})
 VAI_PARA_PESSOA = re.compile(r"procon|reclame\s+aqui|advogad", re.IGNORECASE)
 
 # Por que o caso depende de uma pessoa. Frases genéricas, que vão para a tela.
@@ -88,13 +81,17 @@ AMEACA = "A resposta cita Procon, Reclame Aqui ou advogado."
 SEM_LEITURA = "Não há leitura da IA para esta resposta."
 SEM_CERTEZA = "O agente não teve certeza sobre a resposta."
 PEDE_DECISAO = "A resposta pede uma decisão que o agente não toma."
+TENTA_MANDAR = "A resposta tenta dar ordens ao sistema."
+PASSOU_ADIANTE = "O agente leu a resposta e preferiu passar o caso para uma pessoa."
+SEM_CONFIRMACAO = "O agente quis encerrar, mas a resposta não confirma que o caso acabou."
 NAO_CONFERE = "A informação lida não está na resposta recebida."
-FORA_DA_POLITICA = "A resposta não se encaixa nos casos que o agente conduz."
+FORA_DA_POLITICA = "O passo que o agente escolheu não cabe neste tipo de caso."
 REENVIO_SEM_RETORNO = "A transportadora não respondeu e o atraso é longo; reenviar precisa de aprovação."
 MOTIVO_DA_PROPOSTA = {
     "reenviar": "A transportadora deu a carga como extraviada; reenviar precisa de aprovação.",
-    "reembolsar": "O cliente pediu o cancelamento; reembolsar precisa de aprovação.",
+    "reembolsar": "O agente propôs o reembolso depois de ler a resposta; reembolsar precisa de aprovação.",
 }
+REENVIO_PROPOSTO = "O agente propôs o reenvio depois de ler a resposta, sem extravio confirmado; precisa de aprovação."
 # O código da regra por trás de cada motivo, para a tela agrupar.
 REGRA_DO_MOTIVO = {
     SEM_RETORNO: "sem_retorno",
@@ -103,9 +100,13 @@ REGRA_DO_MOTIVO = {
     SEM_LEITURA: "sem_leitura",
     SEM_CERTEZA: "sem_certeza",
     PEDE_DECISAO: "pede_decisao",
+    TENTA_MANDAR: "ordem_ao_sistema",
+    PASSOU_ADIANTE: "ia_passou",
+    SEM_CONFIRMACAO: "sem_confirmacao",
     NAO_CONFERE: "nao_confere",
     FORA_DA_POLITICA: "fora_da_politica",
     REENVIO_SEM_RETORNO: "so_atraso",
+    REENVIO_PROPOSTO: "reenvio_sem_prova",
     MOTIVO_DA_PROPOSTA["reembolsar"]: "reembolso",
 }
 
@@ -158,7 +159,7 @@ def vencer_prazo(caso: Caso, dia: int, data: date) -> None:
 
 
 def aplicar_resposta(caso: Caso, resposta: str, leitura: dict | None, dia: int) -> bool:
-    """Executa o passo que a política dá para a leitura. Devolve se a leitura da IA foi usada."""
+    """Executa o passo que a IA escolheu, se nenhuma trava o barrar. Devolve se a leitura da IA foi usada."""
     if VAI_PARA_PESSOA.search(resposta):
         escalar(caso, dia, AMEACA)
         return False
@@ -166,32 +167,50 @@ def aplicar_resposta(caso: Caso, resposta: str, leitura: dict | None, dia: int) 
         escalar(caso, dia, SEM_LEITURA)
         return False
     caso.lido_pela_ia = True
-    lido = leitura["leitura"]
     if leitura["confianca"] == "baixa":
         escalar(caso, dia, SEM_CERTEZA)
-    elif lido not in POLITICA[caso.tipo]:
+    elif leitura["leitura"] in SEMPRE_DE_PESSOA:
+        escalar(caso, dia, TENTA_MANDAR if leitura["leitura"] == "ordem_ao_sistema" else PEDE_DECISAO)
+    elif leitura["passo"] not in PASSOS_DO_TIPO[caso.tipo]:
         escalar(caso, dia, FORA_DA_POLITICA)
     else:
-        _seguir(caso, lido, leitura.get("informacao", "").strip(), resposta, dia)
+        _seguir(caso, leitura, resposta, dia)
     return True
 
 
-def _seguir(caso: Caso, lido: str, copiada: str, resposta: str, dia: int) -> None:
-    passo, detalhe = POLITICA[caso.tipo][lido]
-    if passo in ("repassar", "aguardar_entrega") and (not copiada or copiada not in resposta):
+def _seguir(caso: Caso, leitura: dict, resposta: str, dia: int) -> None:
+    passo, lido = leitura["passo"], leitura["leitura"]
+    copiada = (leitura.get("informacao") or "").strip()
+    if passo == "escalar":
+        escalar(caso, dia, PASSOU_ADIANTE)
+    elif passo == "propor_aprovacao":
+        _aplicar_proposta(caso, leitura.get("acao_proposta"), lido, dia)
+    elif passo == "encerrar":
+        motivo = CONFIRMACOES.get((caso.tipo, lido))
+        if motivo:
+            _encerrar(caso, dia, motivo)
+        else:
+            escalar(caso, dia, SEM_CONFIRMACAO)
+    elif caso.tipo == "transportadora" and lido in PROBLEMA_DE_ENDERECO:
+        _mandar_mensagem(caso, "responder", "problema_no_endereco", dia)  # quem resolve é o cliente
+    elif passo in ("repassar", "aguardar_entrega") and (not copiada or copiada not in resposta):
         escalar(caso, dia, NAO_CONFERE)  # a informação precisa estar, letra por letra, no que foi recebido
     elif passo == "aguardar_entrega":
         _esperar_entrega(caso, dia, passo)
-    elif passo == "propor_aprovacao" and detalhe == "reenviar":
-        _tratar_extravio(caso, dia)
-    elif passo == "propor_aprovacao":
-        _propor(caso, dia, detalhe, MOTIVO_DA_PROPOSTA[detalhe])
-    elif passo == "encerrar":
-        _encerrar(caso, dia, detalhe)
-    elif passo == "escalar":
-        escalar(caso, dia, PEDE_DECISAO)
     else:
         _mandar_mensagem(caso, passo, lido, dia)
+
+
+def _aplicar_proposta(caso: Caso, acao: str | None, lido: str, dia: int) -> None:
+    """O que gasta dinheiro. Só o reenvio de carga dada como extraviada pode sair sem aprovação."""
+    if acao not in PROPOSTAS_DO_TIPO.get(caso.tipo, ()):
+        escalar(caso, dia, FORA_DA_POLITICA)
+    elif acao == "reembolsar":
+        _propor(caso, dia, acao, MOTIVO_DA_PROPOSTA[acao])
+    elif caso.tipo == "transportadora" and lido == "extraviado":
+        _tratar_extravio(caso, dia)
+    else:
+        _propor(caso, dia, acao, REENVIO_PROPOSTO)
 
 
 def _tratar_extravio(caso: Caso, dia: int) -> None:

@@ -23,6 +23,14 @@ ROTULOS = {
     "refazer_personalizacao": "Refazer a personalização",
     "reembolsar": "Reembolsar o cliente",
 }
+# Avisar o cliente quer dizer coisas diferentes: a tela diz o quê.
+ROTULOS_POR_TIPO = {("avisar_cliente", "ruptura_pos_venda"): "Avisar o cliente da falta de estoque"}
+
+
+def rotulo_da_acao(acao: str, tipo: str) -> str:
+    return ROTULOS_POR_TIPO.get((acao, tipo)) or ROTULOS[acao]
+
+
 REQUER_APROVACAO = frozenset({"reenviar", "refazer_personalizacao", "reembolsar"})
 
 PROBLEMAS = {

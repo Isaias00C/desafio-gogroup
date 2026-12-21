@@ -71,7 +71,7 @@ def _numeros_do_dia(fila: Sequence[Excecao], resumo: dict, acompanhamento: dict,
     # Estados no último dia simulado, mais os encerrados por motivo.
     motivos = {m["codigo"]: m["quantidade"] for m in acompanhamento["encerrados_por_motivo"]}
     fim = {**acompanhamento["dias"][-1], **motivos}
-    gargalos = [c for c in causas["causas"] if c["tratamento"] == "processo" and c["casos"]][:3]
+    gargalos = causas["causas"][:3]  # na ordem do agente
     return {
         "risco": {
             "perda_esperada": resumo["valor_em_risco"],
@@ -94,6 +94,7 @@ def _numeros_do_dia(fila: Sequence[Excecao], resumo: dict, acompanhamento: dict,
             "aprovar": aprovar,
             "assumir": len(pessoa) - aprovar,
             "atrasos_longos": sum(e.reserva_atraso for e in pessoa),
+            "pelo_plano": sum(e.ordem_plano is not None for e in pessoa),
         },
         "feito": {
             "mensagens": envio["enviados"],
@@ -115,19 +116,19 @@ def _destaque_da_gestao(numeros: dict) -> str:
     if gargalos:
         maior = gargalos[0]
         frase += (
-            f" O gargalo com mais valor em risco é {maior['titulo']}, com {reais(maior['valor_em_risco'])}."
+            f" A principal causa apontada pelo agente é {maior['titulo']}, com {reais(maior['valor_em_risco'])} em risco."
         )
     return frase
 
 
 def _destaque_do_operador(numeros: dict) -> str:
     longos = numeros["fazer"]["atrasos_longos"]
+    pelo_plano = numeros["fazer"]["pelo_plano"]
     if not longos:
-        return "Siga a ordem da lista, que começa pelo maior valor recuperável."
-    return (
-        f"Siga a ordem da lista. Os primeiros {_milhar(longos)} são atrasos longos; os demais vêm pelo "
-        "maior valor recuperável."
-    )
+        ordem = "segue o plano do dia do agente" if pelo_plano else "começa pelo maior valor recuperável"
+        return f"Siga a ordem da lista, que {ordem}."
+    demais = "seguem o plano do dia do agente" if pelo_plano else "vêm pelo maior valor recuperável"
+    return f"Siga a ordem da lista. Os primeiros {_milhar(longos)} são atrasos longos; os demais {demais}."
 
 
 def _item(pergunta: str, resposta: str) -> dict[str, str]:

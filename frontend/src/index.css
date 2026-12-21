@@ -765,7 +765,7 @@ ul.lista {
 .trio {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.75rem;
+  gap: 0.75rem 1.25rem;
   margin-top: 0.5rem;
 }
 
@@ -1251,7 +1251,7 @@ ul.lista {
 
 @media (width > 52rem) {
   .tabela-abertas .col-fila {
-    width: 7%;
+    width: 6%;
   }
 
   .tabela-casos.tabela-abertas .col-codigo {
@@ -1259,11 +1259,15 @@ ul.lista {
   }
 
   .tabela-abertas .col-acao {
-    width: 22%;
+    width: 18%;
+  }
+
+  .tabela-abertas .col-esforco {
+    width: 9%;
   }
 
   .tabela-abertas .col-porque {
-    width: 21%;
+    width: 18%;
   }
 
   .tabela-abertas .col-ia {
@@ -1271,7 +1275,7 @@ ul.lista {
   }
 
   .tabela-casos.tabela-abertas .col-decisao {
-    width: 24%;
+    width: 22%;
   }
 }
 
@@ -1280,7 +1284,7 @@ ul.lista {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'fila codigo ia'
-      'acao acao acao'
+      'acao acao esforco'
       'porque porque porque'
       'decisao decisao decisao';
   }
@@ -1291,6 +1295,15 @@ ul.lista {
 
   .tabela-abertas tbody .col-porque {
     grid-area: porque;
+  }
+
+  .tabela-abertas tbody .col-esforco {
+    grid-area: esforco;
+  }
+
+  .tabela-abertas tbody .col-esforco::before {
+    content: 'Esforço: ';
+    color: var(--texto-fraco);
   }
 
   .tabela-abertas tbody .col-ia {
@@ -1342,6 +1355,15 @@ main > .tela {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+/* Os blocos do briefing já têm o espaço nos próprios parágrafos. */
+.tela section.bloco {
+  gap: 0;
+}
+
+.tela section.bloco > p.descricao {
+  margin-top: 0.5rem;
 }
 
 .tela section.cartao > .descricao {
@@ -1725,6 +1747,11 @@ main > .tela {
 .parte-do-tipo > span:last-child {
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+.parte-do-tipo small {
+  display: block;
+  white-space: normal;
 }
 
 /* Um todo dividido em partes */

@@ -6,13 +6,14 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from repositories import briefing_json
+from agente.padroes import VERSAO as VERSAO_DOS_PADROES
 from repositories.andamento_json import Andamento
+from repositories.padroes_json import ArquivoDePadroes
 from repositories.rodada_json import ArquivoDaRodada
-from services import analises_na_tela, briefing, corrida, premissas, respostas, simulacao
+from services import analises_na_tela, briefing, corrida, plano, politica_na_tela, premissas, respostas, simulacao
 from services.analises_na_tela import AnalisesNaTela
 from services.causas import analisar_causas
 from services.fila import Excecao, montar_fila
-from services.fila_da_ia import aplicar as aplicar_analises
 from services.investigacoes import Investigacoes
 from services.leituras import carregar_leituras
 from services.operacao import Operacao
@@ -50,13 +51,20 @@ def obter_investigacoes() -> Investigacoes:
 
 
 @lru_cache(maxsize=1)
+def obter_padroes() -> ArquivoDePadroes:
+    return ArquivoDePadroes(VERSAO_DOS_PADROES)
+
+
+@lru_cache(maxsize=1)
 def calcular_acompanhamento(fila: tuple[Excecao, ...]) -> dict:
     return simulacao.simular(fila, carregar_leituras())
 
 
 @lru_cache(maxsize=1)
-def calcular_briefing(fila: tuple[Excecao, ...]) -> dict:
-    montado = briefing.montar(fila, respostas.resumo(fila), calcular_acompanhamento(fila), analisar_causas(fila))
+def calcular_briefing(fila: tuple[Excecao, ...], achados: ArquivoDePadroes, feito_em: str | None) -> dict:
+    """`feito_em` só entra na chave: uma investigação nova refaz o briefing."""
+    causas_da_ia = analisar_causas(fila, achados.ultima())
+    montado = briefing.montar(fila, respostas.resumo(fila), calcular_acompanhamento(fila), causas_da_ia)
     return briefing.aplicar_redacao(montado, briefing_json.ler_redacao())
 
 
@@ -100,15 +108,8 @@ def fila_da_ia(fila: FilaDaRegra, leitor: Leitor) -> tuple[Excecao, ...]:
     return leitor.aplicar(fila, carregar_regras())
 
 
-def fila_com_ia(fila: FilaDaRegra, investigacoes: Guardadas, leitor: Leitor) -> tuple[Excecao, ...]:
-    """A mesma, contando também o que a IA investigou e ainda não analisou."""
-    regras = carregar_regras()
-    return aplicar_analises(investigacoes.aplicar(fila), leitor.ler(fila, regras), regras)
-
-
 Analisadas = Annotated[dict, Depends(analises_vigentes)]
 FilaDoSite = Annotated[tuple[Excecao, ...], Depends(fila_da_ia)]
-FilaComIA = Annotated[tuple[Excecao, ...], Depends(fila_com_ia)]
 
 
 @app.exception_handler(DadosIndisponiveis)
@@ -199,19 +200,30 @@ def listar_analises(
     return analises_na_tela.listar(analises, situacao, trava, pagina, por_pagina, rodada.ultima())
 
 
+@app.get("/api/plano")
+def ler_plano(fila: FilaDoSite, leitor: Leitor) -> dict:
+    return plano.na_tela(fila, leitor.plano())
+
+
+@app.get("/api/politica")
+def ler_politica(fila: FilaDaRegra, leitor: Leitor, analises: Analisadas) -> dict:
+    return politica_na_tela.montar(fila, leitor.politica(), analises)
+
+
 @app.get("/api/briefing")
-def ler_briefing(fila: FilaDoSite) -> dict:
-    return calcular_briefing(fila)
+def ler_briefing(fila: FilaDoSite, achados: Annotated[ArquivoDePadroes, Depends(obter_padroes)]) -> dict:
+    ultima = achados.ultima()
+    return calcular_briefing(fila, achados, ultima["feito_em"] if ultima else None)
 
 
 @app.get("/api/decisoes")
-def decisoes(fila: FilaComIA) -> dict:
+def decisoes(fila: FilaDoSite) -> dict:
     return respostas.decisoes(fila)
 
 
 @app.get("/api/corrida")
 def corrida_ate_zerar(fila: FilaDoSite, leitor: Leitor) -> dict:
-    return corrida.correr(fila, carregar_regras(), leitor.custo_por_caso())
+    return corrida.correr(fila, leitor.custo_por_caso())
 
 
 @app.get("/api/impacto")
@@ -220,8 +232,8 @@ def impacto(fila: FilaDoSite) -> dict:
 
 
 @app.get("/api/causas")
-def causas(fila: FilaDoSite) -> dict:
-    return analisar_causas(fila)
+def causas(fila: FilaDoSite, achados: Annotated[ArquivoDePadroes, Depends(obter_padroes)]) -> dict:
+    return analisar_causas(fila, achados.ultima())
 
 
 @app.get("/api/premissas")

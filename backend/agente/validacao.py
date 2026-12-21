@@ -18,6 +18,7 @@ from utils import rotulos
 from utils.formato import reais
 
 TEXTOS = {"diagnostico": 900, "justificativa": 900}  # tamanho máximo
+MOTIVO_PARA_PESSOA = 300
 DESTINATARIOS = ("cliente", "transportadora", "cd")
 CONFIANCAS = ("alta", "media", "baixa")
 DESTINATARIO_DA_ACAO = {
@@ -40,6 +41,7 @@ EM_ANALISE = re.compile(r"\b(?:solução|caso|pedido)\s+(?:\w+\s+)?em\s+análise
 
 _NUMERO = r"-?\d[\d.,]*\d|-?\d"
 DINHEIRO = re.compile(rf"R\$\s*({_NUMERO})|({_NUMERO})\s*reais\b", re.IGNORECASE)
+ITEM_DE_LISTA = re.compile(r"^[ \t]*\d{1,2}[.)][ \t]+", re.MULTILINE)
 DATA = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b")
 LINK_OU_CONTATO = re.compile(
     r"https?:|www\.|\w\.com\b|\S+@\S+|\b0800\b|\(\d{2}\)\s*\d|\b\d{4,5}-\d{4}\b", re.IGNORECASE
@@ -236,8 +238,8 @@ def _validar_citacoes(texto: str, consultado: str) -> list[str]:
 
 
 def _numeros_soltos(texto: str) -> set[str]:
-    """Inteiros que não fazem parte de valor, data nem código."""
-    for padrao in (DATA, re.compile(r"R\$\s*-?[\d.,]*\d"), re.compile(r"\b[\w-]*[A-Za-zÀ-ÿ_][\w-]*\b")):
+    """Inteiros que não fazem parte de valor, data, código nem numeram uma lista."""
+    for padrao in (ITEM_DE_LISTA, DATA, re.compile(r"R\$\s*-?[\d.,]*\d"), re.compile(r"\b[\w-]*[A-Za-zÀ-ÿ_][\w-]*\b")):
         texto = padrao.sub(" ", texto)
     return set(re.findall(r"\d+", texto))
 
@@ -275,13 +277,24 @@ def validar_analise(
     if decisao.get("acao") not in acoes:
         erros.append(f"acao precisa ser uma destas: {', '.join(acoes)}")
     if decisao.get("confianca") not in CONFIANCAS:
-        erros.append("confianca precisa ser alta, media ou baixa")
+        recebido = decisao.get("confianca")
+        veio = "veio vazio" if recebido in (None, "") else f"veio como {recebido!r}"
+        erros.append(
+            f"o campo confianca {veio}. Mantenha o resto e preencha confianca com alta (caminho claro), "
+            "media (falta confirmar algo) ou baixa (fatos contraditórios ou insuficientes)"
+        )
     for campo, maximo in TEXTOS.items():
         if not _texto(decisao.get(campo), maximo):
             erros.append(f"{campo} precisa ser um texto de até {maximo} caracteres")
+    passa = decisao.get("passar_para_pessoa")
+    if not isinstance(passa, bool):
+        erros.append("preencha passar_para_pessoa: false se você resolve o caso, true se uma pessoa precisa resolver")
+    elif passa and not _texto(decisao.get("motivo_para_pessoa"), MOTIVO_PARA_PESSOA):
+        erros.append(f"com passar_para_pessoa true, motivo_para_pessoa precisa ser um texto de até {MOTIVO_PARA_PESSOA} caracteres")
     if erros:
         return erros
-    erros = _conferir_texto(f"{decisao['diagnostico']}\n{decisao['justificativa']}", pedido, fatos)
+    textos = [decisao["diagnostico"], decisao["justificativa"], decisao["motivo_para_pessoa"] if passa else ""]
+    erros = _conferir_texto("\n".join(textos), pedido, fatos)
     acao = decisao["acao"]
     if destinatario_da_acao.get(acao) is None:
         return erros
@@ -295,12 +308,22 @@ def campos_reprovados(
     decisao: dict, pedido: Pedido, fatos: str, destinatario_da_acao: dict[str, str]
 ) -> list[str]:
     """Numa decisão já gravada, os campos que a conferência de texto de agora recusa."""
-    ruins = [campo for campo in TEXTOS if decisao.get(campo) and _conferir_texto(decisao[campo], pedido, fatos)]
+    return list(problemas_do_texto(decisao, pedido, fatos, destinatario_da_acao))
+
+
+def problemas_do_texto(
+    decisao: dict, pedido: Pedido, fatos: str, destinatario_da_acao: dict[str, str]
+) -> dict[str, list[str]]:
+    """O que a conferência recusa em cada campo, em frases que servem de correção."""
+    achados = {
+        campo: _conferir_texto(decisao[campo], pedido, fatos)
+        for campo in (*TEXTOS, "motivo_para_pessoa") if decisao.get(campo)
+    }
     mensagem, acao = decisao.get("mensagem"), decisao.get("acao")
     destinatario = destinatario_da_acao.get(acao)
-    if mensagem and destinatario and _conferir_mensagem(mensagem, acao, destinatario, pedido, fatos):
-        ruins.append("mensagem")
-    return ruins
+    if mensagem and destinatario:
+        achados["mensagem"] = _conferir_mensagem(mensagem, acao, destinatario, pedido, fatos)
+    return {campo: erros for campo, erros in achados.items() if erros}
 
 
 def _conferir_texto(texto: str, pedido: Pedido, fatos: str) -> list[str]:

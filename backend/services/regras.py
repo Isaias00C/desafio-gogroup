@@ -15,7 +15,6 @@ from repositories import regras_md
 
 SECAO = "## Limites"
 _DINHEIRO = re.compile(r"R\$ ?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?")
-_INTEIRO = re.compile(r"[1-9]\d*")
 _LOTE = re.compile(r"([A-Z]+-\d+) (L\d+-[A-Z])")
 _IMPRESSORA = re.compile(r"IMP-\d{2}")
 
@@ -30,7 +29,6 @@ class Regras:
     teto_por_dia: float = 0.0
     limite_reembolso: float = 0.0  # só a análise da IA deixa reembolso sair sozinho
     limite_valor_em_risco: float = 0.0  # acima disso, a análise da IA passa para uma pessoa
-    excecoes_por_cliente: int = 0
     lotes_bloqueados: frozenset[tuple[str, str]] = frozenset()  # (sku, lote)
     impressora_com_falha: str | None = None
     problema: str | None = None  # por que as regras não valem
@@ -52,10 +50,6 @@ def _dinheiro(valor: str) -> float:
     return float(f"{inteiro.replace('.', '')}.{centavos or '00'}")
 
 
-def _inteiro(valor: str) -> int:
-    return int(_exigir(_INTEIRO, valor)[0])
-
-
 def _lotes(valor: str) -> frozenset[tuple[str, str]]:
     return frozenset(_exigir(_LOTE, item.strip()).groups() for item in valor.split(","))
 
@@ -70,7 +64,6 @@ LEITORES: dict[str, tuple[str, Callable[[str], object]]] = {
     "teto_por_dia": ("teto_por_dia", _dinheiro),
     "limite_reembolso": ("limite_reembolso", _dinheiro),
     "valor_em_risco_para_pessoa": ("limite_valor_em_risco", _dinheiro),
-    "excecoes_por_cliente": ("excecoes_por_cliente", _inteiro),
     "lote_bloqueado": ("lotes_bloqueados", _lotes),
     "impressora_com_falha": ("impressora_com_falha", _impressora),
 }

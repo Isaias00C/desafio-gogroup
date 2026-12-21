@@ -7,7 +7,9 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from main import app, calcular_operacao, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
+from main import (
+    app, calcular_operacao, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao, obter_padroes,
+)
 from repositories import briefing_json
 from services.fila import montar_fila
 from services.operacao import Operacao
@@ -18,7 +20,8 @@ client = TestClient(app)
 
 ROTAS = [
     "/api/health", "/api/resumo", "/api/pendencias", "/api/liberados", "/api/acompanhamento",
-    "/api/acompanhamento/casos", "/api/analises/andamento", "/api/analises", "/api/briefing",
+    "/api/acompanhamento/casos", "/api/analises/andamento", "/api/analises", "/api/plano", "/api/politica",
+    "/api/briefing",
     "/api/decisoes", "/api/corrida", "/api/impacto", "/api/causas", "/api/premissas",
 ]
 # Marcas que não podem aparecer em nenhuma resposta.
@@ -31,6 +34,16 @@ CAMPOS_PROIBIDOS = {
     *SEGREDOS, "status", "turno", "data_pedido", "data_abertura", "data_entrega", "data_prometida_correta",
     "valor_pago", "texto", "assunto", "mensagem",
 }
+
+
+class _Achados:
+    """O que a última investigação do agente gravou, sem ler arquivo."""
+
+    def __init__(self, ultima=None):
+        self._ultima = ultima
+
+    def ultima(self):
+        return self._ultima
 
 
 @pytest.fixture
@@ -67,6 +80,7 @@ def com_fila(criar_pedido):
     fila = tuple(montar_fila(pedidos))
     app.dependency_overrides[obter_operacao] = lambda: Operacao(fila, {})
     app.dependency_overrides[fila_da_ia] = fila_da_regra  # as contas das rotas, sem a camada da IA
+    app.dependency_overrides[obter_padroes] = lambda: _Achados()  # sem investigação gravada
     obter_investigacoes.cache_clear()
     yield fila
     app.dependency_overrides.clear()
@@ -126,7 +140,7 @@ def test_por_pedido_so_o_codigo_e_o_que_foi_decidido(com_fila, rota):
         itens = corpo["itens"]
         campos = {
             "order_id", "tipo", "acao", "acao_rotulo", "motivo", "regra", "reserva_atraso", "outra_impressora",
-            "revisao_ia", "analise_ia",
+            "revisao_ia", "analise_ia", "complexidade", "complexidade_origem", "do_plano",
         }
     else:
         itens = corpo["precisam_de_pessoa"]
@@ -281,14 +295,13 @@ def test_impacto(com_fila):
     assert sum(t["ordem_chegada"] for t in corpo["hoje_por_tipo"]) == 13
 
 
-def test_causas_contam_cada_pedido_uma_vez(com_fila):
+def test_sem_investigacao_nao_ha_causa_e_tudo_fica_no_resto(com_fila):
     corpo = buscar("/api/causas")
 
-    assert sum(c["casos"] for c in corpo["causas"]) == 14
-    assert sum(r["quantidade"] for r in corpo["resumo"].values()) == 14
-    assert sum(r["valor_em_risco"] for r in corpo["resumo"].values()) == pytest.approx(
-        buscar("/api/resumo")["valor_em_risco"]
-    )
+    assert corpo["causas"] == [] and corpo["investigacao"] is None
+    assert corpo["resumo"]["causas"] == {"quantidade": 0, "valor_em_risco": 0}
+    assert corpo["resumo"]["resto"]["quantidade"] == 14
+    assert corpo["resumo"]["resto"]["valor_em_risco"] == pytest.approx(buscar("/api/resumo")["valor_em_risco"])
 
 
 def test_premissas_tem_fonte_e_justificativa():

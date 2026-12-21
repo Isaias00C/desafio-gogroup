@@ -1,20 +1,17 @@
 """As investigações do agente: quem as faz é o script em lote; o servidor só as lê.
 
-Aqui ficam a validade de cada uma e a troca da decisão da regra pela da IA. O arquivo é
+Aqui fica a validade de cada uma. Ela não muda a decisão do caso: isso é da análise. O arquivo é
 com `repositories.investigacoes_json`.
 """
 
 import hashlib
 import json
-from collections.abc import Sequence
-from dataclasses import replace
 from datetime import UTC, datetime
 
 from agente.instrucoes import VERSAO
 from agente.laco import TEMPO_LIMITE, Conversar, Investigacao
 from agente.roteador import Medidor, Roteador
 from repositories.investigacoes_json import ArquivoDeInvestigacoes
-from services.decisao import Decisao
 from services.fila import Excecao
 from services.operacao import Operacao
 
@@ -33,13 +30,6 @@ def _vigente(guardadas: dict[str, dict], excecao: Excecao) -> dict | None:
     return guardada if guardada and guardada.get("assinatura") == _assinatura(excecao) else None
 
 
-def _com_ia(guardadas: dict[str, dict], excecao: Excecao) -> Excecao:
-    guardada = _vigente(guardadas, excecao)
-    if guardada is None or excecao.liberado:  # o modelo não desfaz o que a regra liberou
-        return excecao
-    return replace(excecao, decisao=Decisao(guardada["decisao"], "ia", guardada["justificativa"]))
-
-
 class Investigacoes:
     def __init__(self) -> None:
         self._arquivo = ArquivoDeInvestigacoes(VERSAO)
@@ -53,11 +43,6 @@ class Investigacoes:
         if guardada is None:
             return None
         return {"concorda": guardada["decisao"] == excecao.decisao.acao, "confianca": guardada["confianca"]}
-
-    def aplicar(self, excecoes: Sequence[Excecao]) -> tuple[Excecao, ...]:
-        """Troca a decisão da regra pela da IA nos pedidos investigados. A posição não muda."""
-        guardadas = self._arquivo.ler()
-        return tuple(_com_ia(guardadas, e) for e in excecoes) if guardadas else tuple(excecoes)
 
     def investigar(
         self,

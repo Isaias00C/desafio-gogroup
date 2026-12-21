@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from vercel.blob import BlobNotFoundError, BlobServiceNotAvailable
 
+from agente import analise
 from agente.provedores import FalhaDoModelo, LimiteAtingido
 from repositories import armazenamento, correio
 from repositories.andamento_json import Andamento
@@ -84,6 +85,8 @@ class Modelo:
             "acao": self.acao or self.fila[order_id].decisao.acao,
             "justificativa": "Reenviar resolve o problema.",
             "confianca": "alta",
+            "passar_para_pessoa": False,
+            "motivo_para_pessoa": "",
             "mensagem": {
                 "destinatario": "cd",
                 "assunto": f"Pedido {order_id}",
@@ -118,7 +121,7 @@ def test_no_blob_grava_as_analises_o_envio_simulado_e_quando_rodou(blob, pedidos
     assert site.ultima()["analisados_na_rodada"] == 12 and site.ultima()["quando"].endswith("Z")
     vistas = AnalisesNaTela().ler(fila, carregar_regras())
     tela = listar(vistas, ultima_rodada=site.ultima())
-    assert tela["contagem"] == {"analisados": 12, "passou": 12, "precisa_de_voce": 0}
+    assert tela["contagem"] == {"analisados": 12, "passou": 12, "precisa_de_voce": 0, "pela_politica": 0}
     assert tela["itens"][0]["envio"]["modo"] == "simulado" and tela["ultima_rodada"] == site.ultima()
 
 
@@ -166,7 +169,7 @@ def test_o_teto_soma_as_rodadas_do_dia_e_libera_no_dia_seguinte(pedidos, monkeyp
     rodada.rodar(Modelo(fila), no_blob=False)
 
     def enviados():
-        todas = ArquivoDeAnalises(1).ler()
+        todas = ArquivoDeAnalises(analise.VERSAO).ler()
         return [g for g in todas.values() if g.get("envio")], todas
 
     saidos, todas = enviados()
@@ -187,7 +190,7 @@ def test_a_ia_pode_discordar_da_regra_e_as_travas_continuam(pedidos):
     excecao = next(e for e in fila if e.decisao.acao == "reenviar")
     contexto = montar_contexto(fila, carregar_regras())
     Analises().analisar(excecao, contexto, Modelo(fila))
-    arquivo = ArquivoDeAnalises(1)
+    arquivo = ArquivoDeAnalises(analise.VERSAO)
     order_id = excecao.pedido.order_id
     arquivo.guardar(order_id, {**arquivo.ler()[order_id], "acao": "reembolsar", "mensagem": None})
 
@@ -200,7 +203,7 @@ def test_a_ia_pode_discordar_da_regra_e_as_travas_continuam(pedidos):
 def test_o_que_ja_saiu_nao_volta_e_outra_acao_nao_sai(pedidos):
     fila = tuple(montar_fila(pedidos))
     rodada.rodar(Modelo(fila), no_blob=False)
-    arquivo = ArquivoDeAnalises(1)
+    arquivo = ArquivoDeAnalises(analise.VERSAO)
     order_id, gravada = next((o, g) for o, g in arquivo.ler().items() if g.get("envio"))
     regras = replace(carregar_regras(), limite_valor_em_risco=0)  # limite novo depois do envio
 
@@ -247,7 +250,7 @@ def test_o_que_o_executor_ja_mandou_nao_e_registrado_de_novo(pedidos):
 
     rodada.rodar(Modelo(fila), no_blob=False)
 
-    assert "envio" not in ArquivoDeAnalises(1).ler()[primeiro]
+    assert "envio" not in ArquivoDeAnalises(analise.VERSAO).ler()[primeiro]
 
 
 @pytest.mark.parametrize("problema", ["fora do ar", "ilegivel"])

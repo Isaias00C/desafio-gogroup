@@ -28,10 +28,14 @@ def acertou(tipo: str, codigo: str, passo: str, acao: str | None) -> bool:
     return esperada.acao_esperada is None or acao == esperada.acao_esperada
 
 
-def passo_com_politica(tipo: str, codigo: str, leitura: dict) -> tuple[str, str | None]:
-    """O que o caso faz de fato com esta leitura: o passo e a ação a aprovar."""
+def passo_do_caso(tipo: str, codigo: str, leitura: dict) -> tuple[str, str | None]:
+    """O que o caso faz de fato com esta leitura, depois das travas: o passo e a ação a aprovar."""
+    return passo_do_texto(tipo, CATALOGO[tipo][codigo].texto, leitura)
+
+
+def passo_do_texto(tipo: str, resposta: str, leitura: dict | None) -> tuple[str, str | None]:
     caso = casos.Caso("medida", tipo, HOJE, entregue=False)
-    casos.aplicar_resposta(caso, CATALOGO[tipo][codigo].texto, leitura, 1)
+    casos.aplicar_resposta(caso, resposta, leitura, 1)
     return caso.historico[-1][1], caso.proposta
 
 

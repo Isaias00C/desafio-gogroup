@@ -19,7 +19,7 @@ export const GLOSSARIO = {
   alarmeFalso: {
     nome: 'Alarme falso',
     texto:
-      'Pedido aberto como atraso, mas que está no prazo quando se contam só os dias úteis. É encerrado em lote e não entra na fila.',
+      'Pedido aberto como atraso, mas que está no prazo quando se contam só os dias úteis. Só sai da fila depois que o agente confirma; até lá, conta como caso em aberto.',
   },
   envioSimulado: {
     nome: 'Mensagem automática (simulada)',
@@ -29,12 +29,12 @@ export const GLOSSARIO = {
   automacao: {
     nome: 'Automação (simulada)',
     texto:
-      'O que dispensa o clique de uma pessoa: as ações que o agente de IA escolhe e as travas do código não barram. Nesta demonstração, nada chega de verdade a ninguém.',
+      'O que dispensa o clique de uma pessoa: as ações que o agente de IA escolhe e que nenhuma verificação de segurança barra. Nesta demonstração, nada chega de verdade a ninguém.',
   },
   liberado: {
     nome: 'Passou nas travas',
     texto:
-      'Ação que a IA escolheu e que nenhuma trava do código barrou, como o limite por ação: dispensa o aval de uma pessoa. Vale para mensagem, reenvio, refação e reembolso, com envio simulado.',
+      'Ação que a IA escolheu e que nenhuma verificação de segurança barrou, como o limite de valor por ação: dispensa o aval de uma pessoa. Vale para mensagem, reenvio, refação e reembolso, com envio simulado.',
   },
   tetoPorDia: {
     nome: 'Teto por dia',
@@ -53,7 +53,7 @@ export const GLOSSARIO = {
   diasDeFila: {
     nome: 'Dias de fila',
     texto:
-      'Dias de trabalho para o time dar conta do que depende dele, com 150 pedidos por dia. Os alarmes falsos não contam, nem o que a IA passou nas travas ou está em acompanhamento. Os casos que aguardam o agente contam.',
+      'Dias de trabalho para o time dar conta do que depende dele, com 150 pedidos por dia. Não contam os alarmes falsos que o agente já confirmou, nem o que a IA passou nas travas ou está em acompanhamento. Os casos que aguardam o agente contam.',
   },
   tratativa: {
     nome: 'Tratativa',
@@ -66,14 +66,9 @@ export const GLOSSARIO = {
       'Reenvio, refação e reembolso precisam do aval de uma pessoa quando uma trava barra ou o caso ainda aguarda o agente. Aqui a aprovação fica só neste navegador e não executa nada.',
   },
   regraOuIa: {
-    nome: 'Decisão por regra ou por IA',
+    nome: 'Decisão por regra ou pelo agente',
     texto:
-      'Regra é um cálculo fixo no código, que também impõe as travas. IA é o agente que analisa o pedido e decide a ação; pode discordar da regra, e aí vale a decisão dela na fila e nos totais. Caso sem análise aguarda o agente.',
-  },
-  causaProcesso: {
-    nome: 'Causa de processo ou caso a caso',
-    texto:
-      'Causa de processo é uma origem comum a muitos casos, que pede mudar o jeito de trabalhar. Caso a caso é quando os dados não apontam uma origem única.',
+      'Regra é um cálculo fixo no código, que também impõe as travas. A IA decide a ação: escreve uma política para cada grupo de casos e analisa um a um os que vão para uma pessoa. A regra serve só de comparação e não decide no lugar dela. Caso sem decisão da IA aguarda o agente.',
   },
   faixaAtraso: {
     nome: 'Faixa de atraso',
@@ -94,20 +89,25 @@ export const GLOSSARIO = {
     texto:
       'Aprovar: a ação gasta dinheiro e ela não passou nas travas ou ainda aguarda o agente. Tratar: não precisa de aval, e o caso é obrigatoriamente do time.',
   },
-  porQue: {
-    nome: 'Por que está na lista de hoje',
+  esforco: {
+    nome: 'Esforço para resolver',
     texto:
-      'Atraso longo: vaga reservada para pedidos não entregues com mais de 10 dias úteis de atraso. Maior valor: maior valor recuperável (a perda que a ação deve evitar, sem o custo dela), e não maior valor em risco.',
+      'Quanto trabalho o caso dá, segundo a IA. Os simples vêm antes na fila, e o valor recuperável desempata. O asterisco marca estimativa do código, em análises antigas.',
+  },
+  porQue: {
+    nome: 'Motivo da permanência na lista',
+    texto:
+      'Atraso longo: o caso ocupa uma das vagas reservadas a pedidos ainda não entregues, com mais de 10 dias úteis de atraso. Plano do agente: o caso entrou pela divisão de vagas que a IA montou para hoje. Maior valor: o caso está na lista porque, entre os de mesmo esforço, é um dos que mais dinheiro recuperam com a ação (já descontado o custo dela).',
   },
   analiseIa: {
     nome: 'Análise da IA',
     texto:
-      'O agente de IA lê o caso e recomenda uma ação; o código confere com travas, como limites de valor. “Passou nas travas”: nada barrou. “Precisa de você”: algo barrou. O que passa fica como envio simulado: nada chega a ninguém. A decisão da IA vale na fila, na ordem e nos totais, mesmo quando é diferente da regra. Sem análise, o caso aguarda o agente.',
+      'O agente de IA decide a ação, pela política do grupo ou numa análise só do caso; o código confere com travas, como limites de valor. “Passou nas travas”: nada barrou. “Precisa de você”: algo barrou. O que passa fica como envio simulado: nada chega a ninguém. A decisão da IA vale na fila, na ordem e nos totais, mesmo quando é diferente da regra. Sem decisão da IA, o caso aguarda o agente.',
   },
   execucao: {
-    nome: 'Tratado pelo agente',
+    nome: 'Reenvios, refações e reembolsos feitos pelo agente',
     texto:
-      'O que o agente de IA já fez num caso, como enviar um e-mail. O envio é simulado ou de teste. Sem registro, o caso está na fila do agente.',
+      'Só as ações que gastam dinheiro e que o agente de IA já executou hoje. O envio é simulado ou de teste. Mensagens, acompanhamentos e alarmes falsos encerrados ficam de fora: a lista completa está em “Exceções tratadas”.',
   },
   briefing: {
     nome: 'Briefing',

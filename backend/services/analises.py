@@ -18,11 +18,13 @@ from agente.roteador import Medidor
 from agente.validacao import campos_reprovados
 from repositories.analises_json import ArquivoDeAnalises
 from repositories.execucoes_json import ArquivoDeExecucoes
-from services import travas
+from services import politica, travas
 from services.decisao import REQUER_APROVACAO
 from services.envio_automatico import classificar
 from services.fila import Excecao
-from services.liberacao import excecoes_abertas, outra_impressora
+from services.operacao import Operacao
+from services.pedidos import Rotas
+from services.liberacao import outra_impressora
 from services.premissas import STATUS_DE_ESPERA
 from services.regras import Regras
 from services.risco import TIPOS_DE_ATRASO
@@ -37,30 +39,33 @@ class Contexto:
     """O que as travas e os fatos precisam além do próprio caso."""
 
     regras: Regras
-    abertas: Mapping[str, int]  # exceções abertas por cliente
     ja_reenviados: frozenset[str] = frozenset()
     ja_enviados: frozenset[str] = frozenset()  # pelo executor: não se registra outro envio
+    operacao: Operacao | None = None  # só para analisar: o que a IA pode consultar
+    politica: dict | None = None  # decide o que não tem análise individual
 
 
 def montar_contexto(
-    fila: Sequence[Excecao], regras: Regras, execucoes: ArquivoDeExecucoes | None = None
+    fila: Sequence[Excecao], regras: Regras, execucoes: ArquivoDeExecucoes | None = None, rotas: Rotas | None = None,
+    politica: dict | None = None,
 ) -> Contexto:
+    """`rotas` só é preciso para analisar: sem elas, a IA decide sem poder consultar mais dados."""
     enviados = {
         order_id: feito.get("acao")
         for order_id, feito in (execucoes or ArquivoDeExecucoes(executor.VERSAO)).ler().items()
         if feito.get("resultado") == "enviado"
     }
     reenviados = frozenset(order_id for order_id, acao in enviados.items() if acao in travas.REENVIOS)
-    return Contexto(regras, excecoes_abertas(e.pedido for e in fila), reenviados, frozenset(enviados))
+    operacao = Operacao(tuple(fila), rotas) if rotas is not None else None
+    return Contexto(regras, reenviados, frozenset(enviados), operacao, politica)
 
 
 def fatos_do_caso(excecao: Excecao, contexto: Contexto) -> str:
     p = excecao.pedido
-    outras = contexto.abertas.get(p.customer_id, 0) - (not p.alarme_falso)
     evitar = p.maquina if outra_impressora(p, "refazer_personalizacao", contexto.regras) else None
     if "refazer_personalizacao" not in [o.acao for o in excecao.opcoes]:
         evitar = None
-    return analise.fatos(excecao, outras, evitar)
+    return analise.fatos(excecao, evitar)
 
 
 def _assinatura(texto_dos_fatos: str) -> str:
@@ -113,7 +118,6 @@ def _casos_das_travas(contexto: Contexto):
         lambda e: reembolso(e, False),
         lambda e: reenvio(e, True),
         lambda e: reenvio(e, False),
-        lambda e: abaixo(e) and gasta(e) and contexto.abertas.get(e.pedido.customer_id, 0) >= r.excecoes_por_cliente,
         lambda e: abaixo(e) and gasta(e) and e.pedido.status == "em_analise",
         lambda e: (e.pedido.sku, e.pedido.lote) in r.lotes_bloqueados and e.pedido.tipo == "vazamento_produto",
         lambda e: e.pedido.tipo in TIPOS_DE_ATRASO and _tem(e, "reenviar"),
@@ -164,15 +168,16 @@ def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia:
     opcao = next((o for o in excecao.opcoes if o.acao == acao), None)
     mensagem = guardada.get("mensagem") or {}
     textos = [guardada.get("diagnostico"), guardada.get("justificativa"), mensagem.get("assunto"), mensagem.get("texto")]
+    textos.append(guardada.get("motivo_para_pessoa"))
     barreiras = travas.aplicar(
         excecao,
         acao,
         guardada.get("confianca"),
         [t for t in textos if t],
         contexto.regras,
-        contexto.abertas.get(p.customer_id, 0),
         p.order_id in contexto.ja_reenviados,
         gasto_do_dia,
+        ia_passou=bool(guardada.get("passar_para_pessoa")),
     )
     envio = guardada.get("envio")
     ja_saiu = envio and envio.get("acao", acao) == acao
@@ -181,7 +186,8 @@ def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia:
     # A conferência pode ter ficado mais exigente depois que a resposta foi gravada.
     reprovados = []
     if acao and any(textos):
-        reprovados = campos_reprovados(guardada, p, fatos_do_caso(excecao, contexto), analise.DESTINATARIO)
+        conhecido = f"{fatos_do_caso(excecao, contexto)}\n{guardada.get('consultado') or ''}"
+        reprovados = campos_reprovados(guardada, p, conhecido, analise.DESTINATARIO)
     if reprovados:
         barreiras.append(travas.Trava("texto_reprovado"))
     if ja_saiu:
@@ -192,7 +198,7 @@ def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia:
         if codigos & {"resposta_reprovada", "texto_reprovado"}:
             barrado_por = "conferencia"
         else:
-            barrado_por = "ia" if codigos == {"confianca_baixa"} else "trava"
+            barrado_por = "ia" if codigos <= travas.DA_IA else "trava"
     elif acao == "encerrar_alarme_falso":
         como = "encerramento"
     elif acao == "reembolsar":
@@ -226,11 +232,19 @@ class Analises:
         guardada = guardadas.get(excecao.pedido.order_id)
         if not guardada or guardada.get("resultado") == "falhou":
             return None
+        if guardada.get("origem") == politica.ORIGEM and not guardada.get("envio"):
+            return None  # da política só fica guardado o que já saiu; o resto segue a política de agora
         return guardada if guardada.get("assinatura") == _assinatura(fatos_do_caso(excecao, contexto)) else None
 
-    def pendentes(self, casos: Sequence[Excecao], contexto: Contexto) -> list[Excecao]:
+    def pendentes(self, casos: Sequence[Excecao], contexto: Contexto, reprovadas: bool = False) -> list[Excecao]:
+        """Sem análise que valha. Com `reprovadas`, também os casos em que a conferência recusou as respostas."""
         guardadas = self._arquivo.ler()
-        return [e for e in casos if self._vigente(guardadas, e, contexto) is None]
+
+        def falta(excecao: Excecao) -> bool:
+            guardada = self._vigente(guardadas, excecao, contexto)
+            return guardada is None or (reprovadas and bool(guardada.get("reprovada")))
+
+        return [e for e in casos if falta(e)]
 
     def _base(self, excecao: Excecao, contexto: Contexto) -> dict:
         anterior = self._arquivo.ler().get(excecao.pedido.order_id) or {}
@@ -248,7 +262,9 @@ class Analises:
     ) -> dict:
         """Pede a decisão ao modelo e grava. O desfecho é calculado por `fechar`."""
         medidor = Medidor(conversar)
-        decisao = analise.analisar(excecao, fatos_do_caso(excecao, contexto), medidor, tempo_limite)
+        decisao = analise.analisar(
+            excecao, fatos_do_caso(excecao, contexto), medidor, tempo_limite, contexto.operacao
+        )
         guardada = {
             **self._base(excecao, contexto),
             **medidor.registro(),
@@ -274,12 +290,30 @@ class Analises:
         """Tudo o que está no arquivo. O mesmo dicionário enquanto o arquivo não muda."""
         return self._arquivo.ler()
 
+    def _decisao(self, guardadas: dict[str, dict], e: Excecao, contexto: Contexto) -> tuple[Excecao, dict | None]:
+        """A análise individual, se houver; senão, a diretriz do grupo. O caso volta com o custo da ação decidida."""
+        guardada = self._vigente(guardadas, e, contexto)
+        # Uma análise que a conferência reprovou não decide nada: o caso segue a política, se houver.
+        if guardada is not None and not (guardada.get("reprovada") and contexto.politica):
+            if guardada.get("origem") == politica.ORIGEM:
+                e = politica.com_custo(e, guardada["acao"], guardada["custo_acao"])
+            return e, guardada
+        pronto = politica.preparar(e, contexto.politica)
+        if pronto is None:
+            return e, guardada
+        decisao = politica.decisao_do_pedido(pronto, contexto.politica)
+        anterior = guardadas.get(e.pedido.order_id) or {}
+        # Uma análise que caducou pode já ter mandado algo: o envio continua valendo.
+        envio = {"envio": {"acao": anterior.get("acao"), **anterior["envio"]}} if anterior.get("envio") else {}
+        base = {"versao": analise.VERSAO, "assinatura": _assinatura(fatos_do_caso(e, contexto)), **envio}
+        return pronto[0], {**base, **decisao}
+
     def avaliar(self, fila: Sequence[Excecao], contexto: Contexto) -> list[tuple[Excecao, dict]]:
         """As travas em tudo o que ainda vale, na ordem de prioridade, somando o teto do dia. Não grava."""
         guardadas = self._arquivo.ler()
         gasto, avaliadas = _gasto_no_dia(guardadas, hoje_em_brasilia()), []
         for e in sorted(fila, key=lambda e: e.ordem_valor):
-            guardada = self._vigente(guardadas, e, contexto)
+            e, guardada = self._decisao(guardadas, e, contexto)
             if guardada is None:
                 continue
             enviado = bool(guardada.get("envio"))  # já contou no gasto do dia em que saiu
@@ -307,7 +341,9 @@ class Analises:
                     }
         guardadas = self._arquivo.ler()
         self._arquivo.guardar_varios({
-            e.pedido.order_id: final for e, final in avaliadas if final != guardadas.get(e.pedido.order_id)
+            e.pedido.order_id: final for e, final in avaliadas
+            if final != guardadas.get(e.pedido.order_id)
+            and (final.get("origem") != politica.ORIGEM or final.get("envio"))
         })
         return avaliadas
 

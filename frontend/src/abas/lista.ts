@@ -4,6 +4,7 @@ import Causas from './Causas.tsx'
 import Decisoes from './Decisoes.tsx'
 import IaFez from './IaFez.tsx'
 import MeuDia from './MeuDia.tsx'
+import Politica from './Politica.tsx'
 import Resultados from './Resultados.tsx'
 
 export type PerfilId = 'operador' | 'gestao'
@@ -21,9 +22,10 @@ export const ABAS: Aba[] = [
   { id: 'dia', rotulo: 'Exceções em aberto', perfil: 'operador', Conteudo: MeuDia },
   { id: 'ia', rotulo: 'Exceções tratadas', perfil: 'operador', Conteudo: IaFez },
   { id: 'briefing', rotulo: 'Briefing', perfil: 'gestao', Conteudo: BriefingGestao },
+  { id: 'politica', rotulo: 'Política da IA', perfil: 'gestao', Conteudo: Politica },
   { id: 'resultados', rotulo: 'Resultados', perfil: 'gestao', Conteudo: Resultados },
   { id: 'decisoes', rotulo: 'Decisões', perfil: 'gestao', Conteudo: Decisoes },
-  { id: 'causas', rotulo: 'Causas', perfil: 'gestao', Conteudo: Causas },
+  { id: 'causas', rotulo: 'Causas de exceção', perfil: 'gestao', Conteudo: Causas },
 ]
 
 /** Abas que viraram "Resultados". */

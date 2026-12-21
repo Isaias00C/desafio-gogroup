@@ -16,18 +16,20 @@ from services.premissas import STATUS_DE_ESPERA
 from services.regras import Regras
 from services.risco import TIPOS_DE_ATRASO
 
+DA_IA = frozenset({"ia_passou", "confianca_baixa"})  # quem barrou foi ela, não um limite
 REENVIOS = frozenset({"reenviar", "refazer_personalizacao"})
 
 ROTULOS_DAS_TRAVAS = {
     **{
         codigo: MOTIVOS[codigo]
         for codigo in (
-            "regras_indisponiveis", "cliente_com_varias_excecoes", "em_analise", "lote_bloqueado", "so_atraso",
+            "regras_indisponiveis", "em_analise", "lote_bloqueado", "so_atraso",
             "custa_mais", "segundo_reenvio", "atraso_longo_sem_valor",
         )
     },
     "resposta_reprovada": "A resposta da IA não passou na conferência do código, mesmo com uma segunda chance.",
     "confianca_baixa": "A IA não tem segurança na decisão.",
+    "ia_passou": "O agente analisou e preferiu passar o caso para uma pessoa.",
     "ja_enviado": "O agente já mandou outra ação deste pedido; uma nova depende de uma pessoa.",
     "mencao_juridica": "O caso cita Procon, Reclame Aqui ou advogado.",
     "risco_alto": "O valor em risco passa do limite para sair sem uma pessoa.",
@@ -55,9 +57,9 @@ def aplicar(
     confianca: str | None,
     textos: Sequence[str],
     regras: Regras,
-    abertas: int,
     ja_reenviado: bool,
     gasto_do_dia: float,
+    ia_passou: bool = False,
 ) -> list[Trava]:
     """Todas as travas que pegam o caso. `acao` nula é a resposta reprovada; lista vazia, sai sozinho.
 
@@ -67,6 +69,8 @@ def aplicar(
     travas = []
     if acao is None:
         travas.append(Trava("resposta_reprovada"))
+    if ia_passou:
+        travas.append(Trava("ia_passou"))
     if confianca == "baixa":
         travas.append(Trava("confianca_baixa"))
     if any(VAI_PARA_PESSOA.search(texto) for texto in textos):
@@ -76,7 +80,7 @@ def aplicar(
     if excecao.risco.total > regras.limite_valor_em_risco:
         travas.append(Trava("risco_alto", excecao.risco.total, regras.limite_valor_em_risco))
     if acao in REQUER_APROVACAO:
-        travas += _do_gasto(excecao, acao, regras, abertas, ja_reenviado)
+        travas += _do_gasto(excecao, acao, regras, ja_reenviado)
         custo = _opcao(excecao, acao).custo
         # O teto só conta o que de fato sairia sozinho.
         if not travas and round(gasto_do_dia + custo, 2) > regras.teto_por_dia:
@@ -92,7 +96,7 @@ def _opcao(excecao: Excecao, acao: str):
     return next(o for o in excecao.opcoes if o.acao == acao)
 
 
-def _do_gasto(excecao: Excecao, acao: str, regras: Regras, abertas: int, ja_reenviado: bool) -> list[Trava]:
+def _do_gasto(excecao: Excecao, acao: str, regras: Regras, ja_reenviado: bool) -> list[Trava]:
     """As proteções do que gasta dinheiro: os limites e as regras contra abuso e erro repetido."""
     p, opcao = excecao.pedido, _opcao(excecao, acao)
     travas = []
@@ -107,8 +111,6 @@ def _do_gasto(excecao: Excecao, acao: str, regras: Regras, abertas: int, ja_reen
             travas.append(Trava("so_atraso"))
         if ja_reenviado:
             travas.append(Trava("segundo_reenvio"))
-    if abertas >= regras.excecoes_por_cliente:
-        travas.append(Trava("cliente_com_varias_excecoes", abertas, regras.excecoes_por_cliente))
     if p.status == "em_analise":
         travas.append(Trava("em_analise"))
     if opcao.valor_recuperavel <= 0:

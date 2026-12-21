@@ -1,8 +1,7 @@
 """A corrida até zerar a fila: a ordem de chegada contra o agente de IA mais o time, dia a dia.
 
-O agente passa pela fila inteira no primeiro dia (Groq e, acabada a cota, Claude Haiku). No caso já
-analisado vale o desfecho real; no que falta, é projeção: as travas de agora sobre a ação da regra.
-O que as travas barram vai para o time.
+Vale só o que a IA decidiu, pela política ou caso a caso, com as travas de agora: não há projeção. O que as travas
+barram, ou o que ela ainda não decidiu, vai para o time.
 
 A espera custa: num atraso sem entrega, a chance de cancelar sobe pela tabela do desafio até o dia em que
 o caso é tratado, e essa diferença sai do valor recuperado.
@@ -11,36 +10,20 @@ o caso é tratado, e essa diferença sai do valor recuperado.
 from collections.abc import Sequence
 from itertools import count
 
-from services import travas
 from services.envio_automatico import atraso_longo_sem_entrega
-from services.decisao import REQUER_APROVACAO
 from services.fila import Excecao, atender_um_dia, na_fila, por_ordem_de_chegada, somar_recuperavel
-from services.liberacao import excecoes_abertas
 from services.prazos import HOJE, dias_uteis_de_atraso, somar_dias_uteis
 from services.premissas import CAPACIDADE_DIA, MINUTOS_POR_TRATATIVA, PADRAO
-from services.regras import Regras
 from services.risco import TIPOS_DE_ATRASO, alto_valor, chance_cancelar_por_atraso, chance_de_desistir
 
 
-def _separar(fila: Sequence[Excecao], regras: Regras) -> tuple[list[Excecao], list[Excecao], int]:
-    """O que o agente resolve, o que vai para o time e quantos casos já têm análise."""
-    abertas = excecoes_abertas(e.pedido for e in fila)
-    casos = sorted(na_fila(fila), key=lambda e: e.ordem_valor)
-    analisados = [e for e in casos if e.regra_pessoa != "aguardando_ia"]
-    # O teto do dia já gasto pelo que foi analisado e passou.
-    gasto = sum(e.custo_acao for e in analisados if e.liberado)
+def _separar(fila: Sequence[Excecao]) -> tuple[list[Excecao], list[Excecao]]:
+    """O que o agente resolve e o que vai para o time, entre os casos que estão na fila."""
     agente, time = [], []
-    for e in casos:
-        if e.regra_pessoa != "aguardando_ia":
-            barrado = bool(e.travas_ia)
-        else:
-            barrado = bool(travas.aplicar(
-                e, e.decisao.acao, "alta", [], regras, abertas[e.pedido.customer_id], False, gasto
-            ))
-            if not barrado and e.decisao.acao in REQUER_APROVACAO:
-                gasto = round(gasto + e.custo_acao, 2)
-        (time if barrado else agente).append(e)
-    return agente, time, len(analisados)
+    for e in sorted(na_fila(fila), key=lambda e: e.ordem_valor):
+        do_agente = e.regra_pessoa != "aguardando_ia" and not e.travas_ia
+        (agente if do_agente else time).append(e)
+    return agente, time
 
 
 def _espera_pesa(e: Excecao) -> bool:
@@ -103,9 +86,9 @@ def _lado(tratados_por_dia: Sequence[Sequence[Excecao]], do_time: int, custo_ia:
     }
 
 
-def correr(fila: Sequence[Excecao], regras: Regras, custo_ia_por_caso: float | None = None) -> dict:
+def correr(fila: Sequence[Excecao], custo_ia_por_caso: float | None = None) -> dict:
     """A resposta de GET /api/corrida. Os totais de cada dia são acumulados."""
-    agente, time, analisados = _separar(fila, regras)
+    agente, time = _separar(fila)
     chegada = por_ordem_de_chegada(fila)
     em_risco = round(sum(e.risco.total for e in chegada), 2)
     por_dia = {"chegada": [], "agente": []}
@@ -127,10 +110,12 @@ def correr(fila: Sequence[Excecao], regras: Regras, custo_ia_por_caso: float | N
             break
     return {
         "capacidade_dia": CAPACIDADE_DIA,
+        "total": len(fila),
+        "encerrados": len(fila) - len(chegada),  # alarmes falsos que o agente confirmou: fora da corrida
         "casos": len(chegada),
         "do_agente": len(agente),
         "do_time": len(time),
-        "analisados": analisados,
+        "analisados": sum(e.regra_pessoa != "aguardando_ia" for e in fila),  # os mesmos de /api/analises
         "dias_chegada": -(-len(chegada) // CAPACIDADE_DIA),
         "dias_agente": max(1, -(-len(time) // CAPACIDADE_DIA)),
         "atrasos_longos": len(_atrasados(chegada)),
@@ -139,7 +124,6 @@ def correr(fila: Sequence[Excecao], regras: Regras, custo_ia_por_caso: float | N
         "custo_acoes": round(sum(e.custo_acao for e in chegada), 2),
         "lados": {
             "chegada": _lado(por_dia["chegada"], len(chegada), 0.0),
-            # O agente analisa a fila toda.
             "agente": _lado(
                 por_dia["agente"], len(time),
                 None if custo_ia_por_caso is None else round(custo_ia_por_caso * len(chegada), 4),

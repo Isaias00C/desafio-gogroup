@@ -186,7 +186,9 @@ def _passou(motivo: str) -> dict:
 
 
 def pedir_correcao(mensagens: list[dict], chamadas: list[dict], erros: list[str]) -> None:
-    correcao = "Recusado. Corrija e chame a ferramenta de novo: " + "; ".join(erros)
+    correcao = (
+        "Recusado. Chame a ferramenta de novo, com todos os campos e só corrigindo o que segue: " + "; ".join(erros)
+    )
     if not chamadas:
         mensagens.append({"role": "user", "content": correcao})
         return

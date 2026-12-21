@@ -95,7 +95,8 @@ def conversar_anthropic(
     """Sem temperature, top_p, top_k nem budget_tokens, que o modelo recusa.
 
     O raciocínio fica ligado, e com ele não dá para obrigar a chamada: vai `tool_choice` auto,
-    o pedido vai escrito nas instruções e quem chama confere se a ferramenta veio.
+    o pedido vai escrito na conversa e quem chama confere se a ferramenta veio. `strict` garante que a
+    chamada traga todos os campos: sem ele, o modelo às vezes escreve um campo dentro do texto do anterior.
     """
     chave = _chave("anthropic")
     import anthropic
@@ -110,25 +111,49 @@ def conversar_anthropic(
         max_retries=0,
     )
     conversa = _para_langchain(pedir_a_ferramenta(mensagens, ferramentas, escolha), com_blocos=True)
+    # O LangChain ignora o `strict` do bind_tools se a ferramenta, que já vem neste formato, não o trouxer.
+    estritas = [{**f, "function": {**f["function"], "strict": True}} for f in ferramentas]
     try:
-        resposta = modelo.bind_tools(ferramentas, tool_choice="auto").invoke(conversa)
+        resposta = modelo.bind_tools(estritas, tool_choice="auto", strict=True).invoke(conversa)
     except (anthropic.AnthropicError, OSError, ValueError) as erro:
         raise _traduzir(erro, "anthropic") from None
-    return _para_o_agente(resposta, "anthropic")
+    pronta = _para_o_agente(resposta, "anthropic")
+    chamadas, ordem = pronta["choices"][0]["message"]["tool_calls"], _ordem(ferramentas, escolha)
+    if chamadas and ordem:
+        chamadas[0]["ordem_anthropic"] = ordem
+    return pronta
 
 
 def pedir_a_ferramenta(mensagens: list[dict], ferramentas: list[dict], escolha: str | dict) -> list[dict]:
-    """A instrução que substitui o `tool_choice` obrigatório, ao fim da mensagem de sistema."""
-    if isinstance(escolha, dict):
-        pedido = f"a ferramenta {escolha['function']['name']}"
-    else:
-        nomes = [f["function"]["name"] for f in ferramentas]
-        pedido = f"a ferramenta {nomes[0]}" if len(nomes) == 1 else f"uma das ferramentas: {', '.join(nomes)}"
+    """O pedido que substitui o `tool_choice` obrigatório, sem mexer no que já foi enviado.
+
+    O Claude recusa (400) o raciocínio devolvido se algo antes dele mudou. Por isso a mensagem de sistema é a
+    mesma em toda a conversa, a ordem de usar uma ferramenta específica vai no fim, e a ordem de cada chamada
+    anterior volta ao lugar em que estava.
+    """
+    nomes = [f["function"]["name"] for f in ferramentas]
+    pedido = f"a ferramenta {nomes[0]}" if len(nomes) == 1 else f"uma das ferramentas: {', '.join(nomes)}"
     instrucao = f"Responda sempre chamando {pedido}. Não responda só com texto."
     if mensagens and mensagens[0]["role"] == "system":
-        primeira = {**mensagens[0], "content": f"{mensagens[0]['content']}\n\n{instrucao}"}
-        return [primeira, *mensagens[1:]]
-    return [{"role": "system", "content": instrucao}, *mensagens]
+        conversa = [{**mensagens[0], "content": f"{mensagens[0]['content']}\n\n{instrucao}"}]
+        restantes = mensagens[1:]
+    else:
+        conversa, restantes = [{"role": "system", "content": instrucao}], mensagens
+    for m in restantes:
+        chamadas = m.get("tool_calls") or []
+        ordem = chamadas[0].get("ordem_anthropic") if chamadas else None
+        if ordem:
+            conversa.append({"role": "user", "content": ordem})
+        conversa.append(m)
+    ordem = _ordem(ferramentas, escolha)
+    return [*conversa, {"role": "user", "content": ordem}] if ordem else conversa
+
+
+def _ordem(ferramentas: list[dict], escolha: str | dict) -> str | None:
+    """Só quando há mais de uma ferramenta e o agente quer uma delas."""
+    if not isinstance(escolha, dict) or len(ferramentas) < 2:
+        return None
+    return f"Agora chame a ferramenta {escolha['function']['name']}."
 
 
 def _chave(provedor: str) -> str:

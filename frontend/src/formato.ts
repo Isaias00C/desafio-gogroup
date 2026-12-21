@@ -43,8 +43,4 @@ export const data = (iso: string) => iso.slice(0, 10).split('-').reverse().join(
 export const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
-/** Data e hora de um instante no horário de Brasília, seja qual for o fuso de quem vê. */
-export const dataHoraDeBrasilia = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' })
-
 export const plural = (n: number, um: string, varios: string) => `${numero(n)} ${n === 1 ? um : varios}`

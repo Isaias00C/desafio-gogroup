@@ -31,6 +31,7 @@ class ArquivoPorPedido:
         self._guardadas: dict[str, dict] = {}
         self._lido_em: tuple[str, int] | None = None
         self._reler_blob_em = 0.0
+        self._conteudo: bytes | None = None  # igual ao anterior, os registros continuam os mesmos objetos
         self._no_blob = gravar_no_blob
         self._lido_do_blob = False
         self._por_enviar = 0
@@ -50,7 +51,7 @@ class ArquivoPorPedido:
             return
         with self._trava:
             self._ler_arquivo()
-            self._guardadas = {**self._guardadas, **registros}
+            self._guardadas, self._conteudo = {**self._guardadas, **registros}, None
             self._gravar()
 
     def enviar(self) -> None:
@@ -110,12 +111,15 @@ class ArquivoPorPedido:
         self._lido_do_blob = True
 
     def _juntar(self, arquivo: bytes) -> bool:
+        if arquivo == self._conteudo:
+            return True
         try:
             todas = dict(json.loads(arquivo)[self._chave])
             self._guardadas = {o: g for o, g in todas.items() if g.get("versao") == self._versao}
         except (ValueError, KeyError, TypeError, AttributeError):
             registro.warning("O arquivo %s está ilegível e foi ignorado", self._arquivo)
             return False
+        self._conteudo = arquivo
         return True
 
     def _gravar(self) -> None:

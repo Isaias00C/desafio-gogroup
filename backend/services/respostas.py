@@ -5,7 +5,8 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 
 from services import analises_na_tela, travas
-from services.decisao import REQUER_APROVACAO, ROTULOS
+from services.decisao import REQUER_APROVACAO, ROTULOS, rotulo_da_acao
+from services.esforco import NIVEIS
 from services.fila import (
     Excecao,
     automaticos,
@@ -105,7 +106,7 @@ def _resumo_do_envio(com_posicao: Sequence[Excecao], recuperavel_sem_envio: floa
     time = do_time(com_posicao)
     recuperavel_hoje = somar_recuperavel(do_agente + time)
     tratativas = len(do_agente) + len(time)
-    custo_reserva = somar_recuperavel(do_time(sem_reserva(com_posicao))) - somar_recuperavel(time)
+    custo_reserva = somar_recuperavel(do_time(sem_reserva(com_posicao, com_plano=True))) - somar_recuperavel(time)
     fica_para_o_time = sum(e.ocupa_vaga for e in com_posicao)
     return {
         "enviados": len(mensagens),
@@ -210,7 +211,7 @@ def liberados_sem_aprovacao(
                 "dia": e.dia_liberacao,
                 "data": _data_do_teto(e.dia_liberacao),
                 "acao": e.decisao.acao,
-                "acao_rotulo": ROTULOS[e.decisao.acao],
+                "acao_rotulo": rotulo_da_acao(e.decisao.acao, e.pedido.tipo),
                 "outra_impressora": e.outra_impressora,
                 "execucao": execucoes.get(e.pedido.order_id),
                 "analise_ia": analises_na_tela.no_item(analises.get(e.pedido.order_id)),
@@ -270,12 +271,15 @@ def _pendencia(e: Excecao, revisao: dict | None) -> dict:
         "order_id": e.pedido.order_id,
         "tipo": _tipo_da_pendencia(e),
         "acao": e.decisao.acao,
-        "acao_rotulo": ROTULOS[e.decisao.acao],
+        "acao_rotulo": rotulo_da_acao(e.decisao.acao, e.pedido.tipo),
         "motivo": _motivo_da_pendencia(e),
         "regra": e.regra_pessoa,
         "outra_impressora": e.outra_impressora,
         "reserva_atraso": e.reserva_atraso,
+        "do_plano": e.ordem_plano is not None,
         "revisao_ia": revisao,
+        "complexidade": NIVEIS[e.complexidade] if e.complexidade_origem else None,
+        "complexidade_origem": e.complexidade_origem,
     }
 
 
@@ -284,6 +288,8 @@ def _motivo_da_pendencia(e: Excecao) -> str:
     lugar = "Está entre os maiores valores recuperáveis de hoje."
     if e.reserva_atraso:
         lugar = "Atraso longo: usa uma vaga reservada, para não ficar para o fim."
+    elif e.ordem_plano is not None:
+        lugar = "Entrou pelo plano do dia do agente."
     porque = " ".join(MOTIVOS_DA_TELA[c] for c in e.travas_ia or (e.regra_pessoa,))
     if e.pede_aprovacao:
         return f"{lugar} {porque} A ação gasta dinheiro e precisa de aprovação."
@@ -310,7 +316,7 @@ def detalhe_da_pendencia(
         "order_id": order_id,
         "tipo": _tipo_da_pendencia(e),
         "acao": e.decisao.acao,
-        "acao_rotulo": ROTULOS[e.decisao.acao],
+        "acao_rotulo": rotulo_da_acao(e.decisao.acao, e.pedido.tipo),
         "posicao": e.posicao,
         "reserva_atraso": e.reserva_atraso,
         "outra_impressora": e.outra_impressora,
@@ -388,14 +394,13 @@ def _por_que_pessoa(e: Excecao, regras: Regras) -> dict:
         "custo_acao": e.custo_acao,
         "limite_por_acao": regras.limite_por_acao,
         "teto_por_dia": regras.teto_por_dia,
-        "excecoes_por_cliente": regras.excecoes_por_cliente,
     }
 
 
 def _dados_da_opcao(e: Excecao, opcao: Opcao) -> dict:
     return {
         "acao": opcao.acao,
-        "rotulo": ROTULOS[opcao.acao],
+        "rotulo": rotulo_da_acao(opcao.acao, e.pedido.tipo),
         "custo": opcao.custo,
         "valor_recuperavel": opcao.valor_recuperavel,
         "escolhida": opcao.acao == e.decisao.acao,
@@ -422,7 +427,7 @@ def _outras_do_cliente(e: Excecao, fila: Sequence[Excecao]) -> list[dict]:
             "dias_atraso": outra.pedido.dias_atraso,
             "valor": outra.pedido.valor,
             "acao": outra.decisao.acao,
-            "acao_rotulo": ROTULOS[outra.decisao.acao],
+            "acao_rotulo": rotulo_da_acao(outra.decisao.acao, outra.pedido.tipo),
             "na_lista_de_hoje": outra.tratar_hoje,
         }
         for outra in _outras_do_mesmo_cliente(e, fila)
@@ -435,7 +440,7 @@ def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None, analise: 
         mensagem = analise["mensagem"]
         return {
             "acao": e.decisao.acao,
-            "acao_rotulo": ROTULOS[e.decisao.acao],
+            "acao_rotulo": rotulo_da_acao(e.decisao.acao, e.pedido.tipo),
             "justificativa": e.decisao.justificativa,
             "origem": "ia",
             "passou_para_pessoa": False,
@@ -445,7 +450,7 @@ def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None, analise: 
     if guardada is None:
         return {
             "acao": e.decisao.acao,
-            "acao_rotulo": ROTULOS[e.decisao.acao],
+            "acao_rotulo": rotulo_da_acao(e.decisao.acao, e.pedido.tipo),
             "justificativa": e.decisao.justificativa,
             "origem": "regra",
             "passou_para_pessoa": False,
@@ -454,7 +459,7 @@ def _sugestao(e: Excecao, guardada: dict | None, revisao: dict | None, analise: 
         }
     return {
         "acao": guardada["decisao"],
-        "acao_rotulo": ROTULOS[guardada["decisao"]],
+        "acao_rotulo": rotulo_da_acao(guardada["decisao"], e.pedido.tipo),
         "justificativa": guardada["justificativa"],
         "origem": "ia",
         "passou_para_pessoa": False,

@@ -113,17 +113,13 @@ def test_nao_envia_customer_id_nem_a_decisao_da_regra(operacao):
     assert "chave-de-teste" not in enviado
 
 
-def test_aparece_nas_decisoes_com_o_valor_do_calculo_mas_nao_no_resumo(operacao):
-    resumo, impacto = client.get("/api/resumo").json(), client.get("/api/impacto").json()
+def test_investigacao_sozinha_nao_muda_as_decisoes_nem_os_totais(operacao):
+    rotas = ("/api/decisoes", "/api/resumo", "/api/impacto")
+    antes = [client.get(rota).json() for rota in rotas]
     investigar(operacao, CONSULTA, decisao(custo=1, valor_recuperavel=9999))
 
-    corpo = client.get("/api/decisoes").json()
-
-    assert corpo["origem"] == {"regra": 1, "ia": 1}
-    reembolso = next(d for d in corpo["por_decisao"] if d["codigo"] == "reembolsar")
-    assert (reembolso["quantidade"], reembolso["valor_recuperavel"]) == (1, -37.09)
-    assert client.get("/api/resumo").json() == resumo
-    assert client.get("/api/impacto").json() == impacto
+    assert antes[0]["origem"]["ia"] == 0
+    assert [client.get(rota).json() for rota in rotas] == antes
 
 
 def test_fica_guardada_em_arquivo_local(operacao, tmp_path):
@@ -271,7 +267,7 @@ class BlobFalso:
         self.leituras_das_execucoes = 0
 
     def get_blob(self, nome, access):
-        assert nome in (ARQUIVO, "execucoes.json", "analises.json") and access == "private"
+        assert nome in (ARQUIVO, "execucoes.json", "analises.json", "plano.json", "politica.json") and access == "private"
         if nome == ARQUIVO:
             self.leituras += 1
         elif nome == "execucoes.json":

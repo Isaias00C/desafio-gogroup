@@ -17,9 +17,9 @@ from utils.ambiente import carregar_env
 
 
 def relatar_acertos(prontas: dict[str, dict]) -> None:
-    """Três medidas: o que o modelo leu, o passo que ele escolheu e o que o caso faz com a política."""
+    """Três medidas: o que o modelo leu, o passo que ele escolheu e o que o caso faz depois das travas."""
     combinacoes = leituras.combinacoes()
-    medidas = {"leitura": [], "passo do modelo": [], "passo com a política": []}
+    medidas = {"leitura": [], "passo do modelo": [], "passo com as travas": []}
     for tipo, codigo in combinacoes:
         chave = f"{tipo}/{codigo}"
         leitura = prontas.get(chave)
@@ -32,7 +32,7 @@ def relatar_acertos(prontas: dict[str, dict]) -> None:
             medidas["leitura"].append(f"  {chave}: leu {leitura['leitura']}, esperado {esperada.lido}")
         passos = {
             "passo do modelo": (leitura["passo"], leitura.get("acao_proposta")),
-            "passo com a política": leituras.passo_com_politica(tipo, codigo, leitura),
+            "passo com as travas": leituras.passo_do_caso(tipo, codigo, leitura),
         }
         for nome, (passo, acao) in passos.items():
             if not leituras.acertou(tipo, codigo, passo, acao):
@@ -45,7 +45,7 @@ def relatar_acertos(prontas: dict[str, dict]) -> None:
         print(f"Acertos ({nome}): {total - len(erros)} de {total}")
         for erro in erros:
             print(erro)
-    print("A política vem do mesmo documento que o passo esperado: a última medida não mede a IA.")
+    print("O passo esperado é escolha nossa: divergir dele não é sempre erro.")
 
 
 def main() -> None:

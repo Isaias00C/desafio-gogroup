@@ -39,6 +39,12 @@ STATUS_DE_ESPERA = {
 # pouco valor ficariam para o fim. O limite de dias é a última faixa da tabela do desafio.
 RESERVA_ATRASO_VAGAS = 30  # das tratativas do time em cada dia
 RESERVA_ATRASO_ACIMA_DE = 10  # dias úteis de atraso
+# Nossa: o plano do dia que a IA monta precisa recuperar ao menos esta parte do que a ordem padrão recuperaria.
+PISO_DO_PLANO = 0.90
+
+# Nossa: a chance de o mesmo problema se repetir num reenvio sem cuidado. Os dados não trazem isso, então o placar
+# (`services.placar`) mostra todas as faixas. Não entra em nenhum outro número.
+CHANCES_DE_REPETIR = (0.0, 0.10, 0.30, 0.50)
 
 # Nossa: acompanhamento simulado dos casos. Prazos em dias úteis.
 PRAZO_E_MENSAGENS = {  # tipo do caso: (prazo da resposta, mensagens antes de desistir de esperar)
@@ -269,6 +275,18 @@ def listar(p: Premissas = PADRAO, regras: Regras | None = None) -> list[dict[str
             "30/09/2026.",
         ),
         _item(
+            "plano_do_dia", "Piso do plano do agente",
+            f"Ao menos {PISO_DO_PLANO:.0%} do que a ordem padrão recuperaria no dia", "nossa",
+            "O agente reparte entre os tipos de problema as vagas que não são da reserva. Abaixo do piso, o plano "
+            "é recusado e vale a ordem padrão.",
+        ),
+        _item(
+            "chance_de_repetir", "Chance de o mesmo problema se repetir no reenvio",
+            "Comparada em " + ", ".join(f"{c:.0%}" for c in CHANCES_DE_REPETIR), "nossa",
+            "Os dados não trazem isso. Só vale para quem reenvia pela mesma transportadora, impressora, lote ou "
+            "conferência que causou o problema, e só entra na comparação da aba Política da IA.",
+        ),
+        _item(
             "envio_escopo", "Mensagens que saem sozinhas",
             "Cobrar a transportadora, confirmar o endereço, avisar o cliente e lembrar do pagamento", "nossa",
             "Ações que não gastam dinheiro além do contato. A regra no código diz o que pode sair; a IA decide "
@@ -333,11 +351,6 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
             "do acompanhamento contam no mesmo teto.",
         ),
         _item(
-            "excecoes_por_cliente", "Cliente que vai para uma pessoa",
-            f"{regras.excecoes_por_cliente} ou mais exceções abertas", "nossa",
-            "Vale para reenvio, refação e reembolso. Protege contra abuso e erro repetido.",
-        ),
-        _item(
             "lote_bloqueado", "Vazamento que não é reenviado sozinho", lotes, "nossa",
             "Para não mandar outra unidade do mesmo lote.",
         ),
@@ -348,9 +361,9 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
         ),
         _item(
             "reembolso", "Reembolso",
-            f"Na análise da IA, sai sozinho até {reais(regras.limite_reembolso)}. Na fila de hoje, sempre uma pessoa",
+            f"Sai sozinho até {reais(regras.limite_reembolso)}, se a IA escolher; acima disso, uma pessoa",
             "nossa",
-            "Pedido do dono do projeto. A fila e os totais do site ainda não usam a análise da IA.",
+            "Pedido do dono do projeto.",
         ),
         _item(
             "valor_em_risco_para_pessoa", "Análise da IA: caso que vai para uma pessoa",

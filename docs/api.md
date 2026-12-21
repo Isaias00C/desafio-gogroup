@@ -66,6 +66,8 @@ Parte superior da página.
 
 ## GET /api/excecoes
 
+> **Removida na quinta etapa.** Fica aqui só como histórico: a rota responde 404.
+
 Lista paginada. Parâmetros, todos opcionais:
 
 | Parâmetro | Valor |
@@ -111,6 +113,8 @@ Lista paginada. Parâmetros, todos opcionais:
 
 ## GET /api/excecoes/filtros
 
+> **Removida na quinta etapa.** Fica aqui só como histórico: a rota responde 404.
+
 Opções dos filtros, já com rótulo e quantidade, da maior para a menor.
 
 ```json
@@ -125,6 +129,8 @@ Opções dos filtros, já com rótulo e quantidade, da maior para a menor.
 ```
 
 ## GET /api/excecoes/{order_id}
+
+> **Removida na quinta etapa.** Fica aqui só como histórico: a rota responde 404.
 
 Os mesmos campos de um item da lista, mais os abaixo. Pedido inexistente: 404.
 
@@ -171,9 +177,11 @@ Gráficos da aba de decisões.
 
 ## GET /api/corrida
 
-A aba "Resultados": a fila antiga (ordem de chegada, só o time) contra o agente de IA mais o time, até as duas zerarem. O agente passa pela fila toda no primeiro dia. No caso já analisado (`analisados`) vale o desfecho real; no resto é projeção, com as travas atuais sobre a ação da regra.
+A aba "Resultados": a fila antiga (ordem de chegada, só o time) contra o agente de IA mais o time, até as duas zerarem. Vale só o que a IA decidiu (`analisados`), pela política ou caso a caso, com as travas de agora. Não há projeção: o que ela não decidiu conta como trabalho do time.
 
-`casos`, `do_agente`, `do_time`, `capacidade_dia`, `dias_chegada`, `dias_agente` e `dias`: um item por dia, com `dia`, `chegada` e `agente`, cada um com `tratados`, `recuperado` e `perdido` (acumulados) `restam` e `em_risco` (a perda esperada dos casos ainda sem tratamento). Fora de `dias`, `atrasos_longos` (sem entrega há mais de 10 dias úteis), `clientes_alto_valor`, `custo_acoes` (igual nos dois lados), `lados` (`chegada` e `agente`, cada um com `horas_time`, `espera_media_dias`, `atrasos_longos_dia1`, `alto_valor_dia1` e `custo_ia_usd`, estimado ao preço do Haiku pela média de tokens das análises; nulo sem análises) e `chance_media` (`chegada` e `agente`, de 0 a 1) é a média da chance de cancelar no dia em que cada caso é tratado. `perdido` é o que a espera tirou: num atraso sem entrega, a chance de cancelar sobe pela tabela do desafio até o dia do tratamento, e a diferença sai de `recuperado`.
+`total` são todas as exceções: `casos` (os que estão na fila) mais `encerrados` (os alarmes falsos que o agente confirmou, fora da corrida). `analisados` conta sobre o `total`, igual a `contagem.analisados` de `/api/analises`.
+
+`casos`, `do_agente`, `do_time`, `capacidade_dia`, `dias_chegada`, `dias_agente` e `dias`: um item por dia, com `dia`, `chegada` e `agente`, cada um com `tratados`, `recuperado` e `perdido` (acumulados) `restam` e `em_risco` (a perda esperada dos casos ainda sem tratamento). Fora de `dias`, `atrasos_longos` (sem entrega há mais de 10 dias úteis), `clientes_alto_valor`, `custo_acoes` (igual nos dois lados), `lados` (`chegada` e `agente`, cada um com `horas_time`, `espera_media_dias`, `atrasos_longos_dia1`, `alto_valor_dia1` e `custo_ia_usd`, estimado ao preço do Haiku pelos tokens da política e das análises; nulo sem nenhuma das duas) e `chance_media` (`chegada` e `agente`, de 0 a 1) é a média da chance de cancelar no dia em que cada caso é tratado. `perdido` é o que a espera tirou: num atraso sem entrega, a chance de cancelar sobe pela tabela do desafio até o dia do tratamento, e a diferença sai de `recuperado`.
 
 ## GET /api/impacto
 
@@ -193,32 +201,65 @@ Nossa fila comparada com a ordem de chegada. `curva` tem um ponto por dia de tra
 
 ## GET /api/causas
 
-Onde as exceções se concentram. Só concentração: os dados não trazem o total de pedidos da operação, então não existe "taxa de falha" aqui.
+As maiores causas das exceções, apontadas pelo agente de IA. Só concentração: os dados não trazem o total de pedidos da operação, então não existe "taxa de falha" aqui.
 
 ```json
 {
   "causas": [
     {
-      "codigo": "rota_express_nordeste",
-      "titulo": "Rota Express no Nordeste",
-      "excecao": "Atraso e rastreio parado",
+      "codigo": "falha_personalizacao|maquina=IMP-02",
+      "titulo": "Impressora: IMP-02",
+      "excecao": "Falha de personalização",
       "casos": 0,
       "total": 0,
       "percentual": 0.0,
+      "percentual_nos_outros": 0.0,
       "valor_em_risco": 0.0,
-      "tratamento": "processo",
+      "explicacao": "Hipótese da IA",
       "acao": "O que mudar",
       "responsavel": "Área responsável"
     }
   ],
   "resumo": {
-    "processo": { "quantidade": 0, "valor_em_risco": 0.0 },
-    "caso_a_caso": { "quantidade": 0, "valor_em_risco": 0.0 }
+    "causas": { "quantidade": 0, "valor_em_risco": 0.0 },
+    "resto": { "quantidade": 0, "valor_em_risco": 0.0 }
+  },
+  "investigacao": { "feito_em": "2026-12-20T10:00:00Z", "consultas": 0 }
+}
+```
+
+- Vêm do agente (`scripts.investigar_padroes`, também na rodada diária): ele cruza os dados, vê o valor em risco de cada grupo e registra até 5 causas. O código mede cada uma, recusa o que não se concentra e soma o valor em risco. `explicacao`, `acao` e `responsavel` são texto da IA; o resto é conta do código, refeita a cada resposta.
+- `causas` vem na ordem que o agente registrou (a primeira é a principal), no máximo 5. O código não reordena: `valor_em_risco` é o dado ao lado, e a ordem pode não seguir o valor. Cada pedido conta em uma causa só. Uma causa que deixou de se concentrar nos dados de agora sai da lista.
+- `percentual` vai de 0 a 100 e é a parte dos casos do tipo (`total`) que cai na causa. `percentual_nos_outros` é a parte do mesmo recorte nos outros tipos de problema.
+- `resumo.causas` soma as causas listadas; `resumo.resto`, o que sobra dos pedidos da fila. `quantidade` conta pedidos, não causas.
+- Sem investigação gravada, `causas` vem vazia e `investigacao` é `null`. Não há causas fixas de reserva.
+- O aviso por pedido que entra na análise da IA (`alerta_do_pedido`) continua vindo de regras fixas em `services/causas.py`: não é a aba Causas.
+
+Em `/api/pendencias`, cada item traz `complexidade` (`simples`, `media`, `complexa` ou `null`) e `complexidade_origem` (`ia`, `estimativa` ou `null`). A fila ordena primeiro pelo esforço e depois pelo valor recuperável; a reserva dos atrasos longos continua valendo. O esforço da IA não leva em conta as outras exceções do cliente, que a IA nem vê, e ter várias exceções abertas não barra nada. No detalhe, `analise_ia` traz também `complexidade_motivo`, uma frase da IA sobre o nível dado (ou `null`), `motivo_para_pessoa` (por que ela preferiu passar o caso, ou `null`) e `consultas` (frases sobre o que ela consultou).
+
+Cada item traz também `do_plano`: `true` quando entrou na lista de hoje pelo plano do agente.
+
+## GET /api/plano
+
+Como o agente dividiu as vagas do dia do time.
+
+```json
+{
+  "capacidade_dia": 150,
+  "reserva_atraso": 30,
+  "plano": {
+    "resumo": "...", "feito_em": "2026-01-01T12:00:00Z", "modelo": "...", "simulacoes": 2,
+    "frentes": [{ "grupo": "extravio", "rotulo": "...", "vagas": 0, "motivo": "...", "recuperavel": 0.0 }],
+    "recuperavel": 0.0, "recuperavel_padrao": 0.0
   }
 }
 ```
 
-`percentual` vai de 0 a 100. `total` são os casos daquele tipo de exceção. No `resumo`, `quantidade` conta pedidos, não causas.
+- Quem monta é `scripts.planejar_dia`, também chamado pela rodada diária (antes e depois das análises) e pelo `analisar_pedidos` (no fim). O modelo recebe só totais por tipo de problema.
+- `plano` é `null` sem plano gravado, ou quando ele recupera menos de 90% da ordem padrão na fila de agora. Nos dois casos vale a ordem padrão.
+- `frentes` vem na ordem de ataque. `vagas` e `recuperavel` são contados na lista de hoje; `resumo` e `motivo` são da IA, sem números.
+- `recuperavel` e `recuperavel_padrao` são do dia inteiro do time, com a reserva dos atrasos longos.
+- A ordem padrão já procura o maior valor. O plano costuma empatar ou recuperar um pouco menos, em troca do que ela não vê, como quem ainda espera a entrega.
 
 ## GET /api/premissas
 
@@ -283,6 +324,8 @@ Duas partes, separadas por ponto: por que esta decisão e, depois, por que esta 
 
 ## POST /api/excecoes/{order_id}/investigar
 
+> **Removida na quinta etapa.** Fica aqui só como histórico: a rota responde 404.
+
 Aciona o agente de IA. Sem corpo: ninguém envia texto livre ao modelo. Se o pedido já foi investigado, devolve o resultado guardado, com `do_cache: true`.
 
 ```json
@@ -317,7 +360,7 @@ Aciona o agente de IA. Sem corpo: ninguém envia texto livre ao modelo. Se o ped
 - Uma investigação guardada deixa de valer, e `investigacao` volta a ser nulo, quando muda a conta do pedido ou a versão do agente.
 - Erros: 404 pedido inexistente, 429 limite de uso atingido (com `Retry-After` quando houver), 502 falha ou resposta inválida da IA, 503 chave não configurada. Sempre com `detail` pronto para a tela.
 
-Um pedido investigado passa a ter `origem: "ia"`, com a decisão, o custo e o valor da IA, na lista, no detalhe e em `/api/decisoes`. A posição na fila e os números de `/api/resumo` e `/api/impacto` continuam os da regra.
+Um pedido investigado passa a ter `origem: "ia"`, com a decisão, o custo e o valor da IA, na lista e no detalhe. A posição na fila e os números de `/api/decisoes`, `/api/resumo` e `/api/impacto` não mudam com a investigação: em `/api/decisoes`, `origem.ia` conta só as ações que a análise do agente escolheu.
 
 ## Aprovação
 
@@ -362,6 +405,8 @@ Detalhe: `envio`, nulo quando `envio_automatico` é `false`. `destinatario` é `
 ```
 
 ## GET /api/envios
+
+> **Removida na quinta etapa.** Fica aqui só como histórico: a rota responde 404.
 
 | Parâmetro | Valor |
 | --- | --- |
@@ -558,7 +603,7 @@ Os casos que o agente conduz (envio automático e os que já esperavam resposta)
 - `desde_dia`: dia simulado (o mesmo `dia` de `dias`) em que o caso passou a depender de uma pessoa.
 - `dias` vai de 0 a 10.
 - `encerrados_por_motivo`, sempre os cinco códigos: `resolvido`, `reembolsado`, `reenviado`, `nao_pago` e `sem_resposta`. As aprovações não são simuladas, então `reembolsado` e `reenviado` vêm zerados.
-- Quem decide o passo é o código. A IA só diz o que a resposta quer dizer, e a tabela `POLITICA` (`backend/services/casos.py`) dá o passo: reenvio a aprovar só em carga extraviada; reembolso a aprovar só em pedido de cancelamento; o que não está na tabela ou vem com confiança baixa vai para uma pessoa. A exceção que não passa por leitura: transportadora que não responde, com atraso acima de 10 dias úteis, gera proposta de reenvio.
+- Quem decide o passo é a IA, entre os que o tipo de caso permite (`PASSOS_DO_TIPO`, em `backend/services/casos.py`). O código só barra: o que gasta dinheiro pede aprovação (menos o reenvio com o extravio confirmado pela transportadora, dentro do limite e do teto); ameaça, reclamação grave, "já paguei" e confiança baixa vão para uma pessoa; e o caso só encerra se a resposta confirmar o motivo. A exceção que não passa por leitura: transportadora que não responde, com atraso acima de 10 dias úteis, gera proposta de reenvio.
 - `passos_do_agente`, sempre todos: `responder`, `repassar`, `insistir`, `aguardar_entrega`, `propor_aprovacao`, `escalar` e `encerrar`. Inclui os passos dados pela regra quando ninguém responde.
 
 - Os totais por motivo e por passo são os do último dia simulado.
@@ -591,7 +636,7 @@ Os casos que o agente conduz (envio automático e os que já esperavam resposta)
 }
 ```
 
-- A tela se organiza em três blocos, um por chave de `numeros`: o que está em risco, o que há para fazer e o que o agente já fez. `gargalos` traz até 3 causas de processo, por valor em risco.
+- A tela se organiza em três blocos, um por chave de `numeros`: o que está em risco, o que há para fazer e o que o agente já fez. `gargalos` traz até 3 das causas que o agente apontou (ver `/api/causas`), na ordem do agente; sem investigação, vem vazio.
 - `feito.resolvidos`, `com_pessoa` e `aguardando_aprovacao` vêm da simulação, no último dia. `mensagens` é envio simulado.
 - `gestao` e `operador` têm uma frase de destaque cada.
 - `autor` é `ia` quando as frases foram escritas pelo modelo e conferidas pelo código; senão `regra`. Abrir a página nunca depende do modelo responder.
@@ -604,6 +649,7 @@ O servidor não chama o modelo. Quatro scripts em `backend/scripts/` chamam, for
 | Script | O que gera | Onde guarda |
 | --- | --- | --- |
 | `gerar_leituras` | A leitura de cada resposta simulada, só com o texto do catálogo | `backend/repositories/gerado_ia/leituras_ia.json` |
+| `testar_reembolso` | Se a IA cairia em tentativas de arrancar um reembolso, com frases inventadas | nada, só imprime |
 | `redigir_briefing` | A redação do briefing, só com os totais | `backend/repositories/gerado_ia/briefing_ia.json` |
 | `investigar_lote` | As investigações dos pedidos da lista de hoje, os de aprovar e os de assumir | `investigacoes.json`, na pasta dos dados |
 
@@ -630,9 +676,9 @@ O campo `regra` diz por que um caso depende de uma pessoa. A frase pronta vem em
 
 | Código | Onde aparece |
 | --- | --- |
-| `cliente_com_varias_excecoes`, `em_analise`, `reembolso`, `acima_do_limite`, `lote_bloqueado`, `so_atraso`, `custa_mais`, `regras_indisponiveis` | Pendências, resumo e acompanhamento |
+| `em_analise`, `reembolso`, `acima_do_limite`, `lote_bloqueado`, `so_atraso`, `custa_mais`, `regras_indisponiveis` | Pendências, resumo e acompanhamento |
 | `atraso_longo_sem_valor` | Pendências e resumo |
-| `segundo_reenvio`, `sem_retorno`, `limite_de_mensagens`, `ameaca`, `sem_leitura`, `sem_certeza`, `pede_decisao`, `nao_confere`, `fora_da_politica` | Só acompanhamento |
+| `segundo_reenvio`, `sem_retorno`, `limite_de_mensagens`, `ameaca`, `sem_leitura`, `sem_certeza`, `pede_decisao`, `nao_confere`, `fora_da_politica`, `ia_passou` (a IA preferiu uma pessoa), `ordem_ao_sistema` (a resposta tenta mandar no sistema), `sem_confirmacao` (quis encerrar sem a resposta confirmar) e `reenvio_sem_prova` (propôs reenviar sem extravio confirmado) | Só acompanhamento. `ia_passou` também em pendências e resumo |
 
 ## `GET /api/health`
 
@@ -782,7 +828,7 @@ O que o agente acompanha sozinho: a aba "Atendido pelo agente de IA". Parâmetro
 
 ## `GET /api/premissas`
 
-Ganha, com `fonte: "nossa"`: `limite_por_acao`, `teto_por_dia`, `excecoes_por_cliente`, `lote_bloqueado`, `impressora_com_falha`, `reembolso`, `evidencia`, `em_analise`, `um_reenvio`, `valor_extravio_confirmado`, `sem_compensar` e `volta_para_fila`. Sem regras válidas, no lugar deles vem só `regras_indisponiveis`.
+Ganha, com `fonte: "nossa"`: `limite_por_acao`, `teto_por_dia`, `lote_bloqueado`, `impressora_com_falha`, `reembolso`, `evidencia`, `em_analise`, `um_reenvio`, `valor_extravio_confirmado`, `sem_compensar` e `volta_para_fila`. Sem regras válidas, no lugar deles vem só `regras_indisponiveis`.
 
 ---
 
@@ -823,10 +869,10 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
     "total": 0.0, "valor_recuperavel": 0.0
   },
   "por_que_pessoa": {
-    "regra": "cliente_com_varias_excecoes",
-    "rotulo": "O cliente tem várias exceções abertas.",
+    "regra": "acima_do_limite",
+    "rotulo": "O reenvio ou a refação custa mais do que o limite para sair sozinho.",
     "motivo": "Frase completa, com o lugar na fila",
-    "custo_acao": 0.0, "limite_por_acao": 60.0, "teto_por_dia": 5000.0, "excecoes_por_cliente": 3
+    "custo_acao": 0.0, "limite_por_acao": 60.0, "teto_por_dia": 5000.0
   },
   "opcoes": [
     { "acao": "reenviar", "rotulo": "Reenviar o pedido", "custo": 0.0, "valor_recuperavel": 0.0, "escolhida": true },
@@ -863,7 +909,7 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
 | `probabilidades.recompra_entra_no_risco` | `false` quando este caso não conta para a recompra (pagamento pendente e atraso no prazo) |
 | `risco` | Os mesmos números do cálculo (`services/risco.py`): `cancelamento`, `reenvio`, `atendimento`, `recompra` e `total`, mais o `valor_recuperavel` da ação decidida. A recompra já vem dividida entre as exceções do cliente |
 | `por_que_pessoa.regra` | O código da regra (ver "Códigos de regra"). `rotulo` é a frase genérica dela; `motivo`, a frase completa que `/api/pendencias` já traz |
-| `por_que_pessoa.custo_acao`, `limite_por_acao`, `teto_por_dia`, `excecoes_por_cliente` | Para explicar a regra: "custa R$ X; o agente faz sozinho até R$ 60". Valem sempre; só explicam o caso quando a regra é `custa_mais`, `acima_do_limite` (a ação precisa caber em `min(limite_por_acao, teto_por_dia)`) ou `cliente_com_varias_excecoes` (`excecoes_abertas` >= `excecoes_por_cliente`) |
+| `por_que_pessoa.custo_acao`, `limite_por_acao`, `teto_por_dia` | Para explicar a regra: "custa R$ X; o agente faz sozinho até R$ 60". Valem sempre; só explicam o caso quando a regra é `custa_mais`, `acima_do_limite` (a ação precisa caber em `min(limite_por_acao, teto_por_dia)`) |
 | `opcoes` | Todas as ações possíveis, com custo e valor recuperável do cálculo. `escolhida` marca a de `acao` |
 | `outras_excecoes` | As outras exceções abertas do mesmo cliente, na ordem da fila, só com o que a decisão da regra diz. `na_lista_de_hoje` diz se estão entre os 150 do time |
 | `sugestao.origem` | `regra` quando só a regra decidiu; `ia` quando há investigação vigente do agente. Nesse caso `acao`, `justificativa` e `mensagem` são dele (a `acao` pode diferir da de cima: ver `revisao_ia.concorda`). O valor e o custo da ação sugerida estão em `opcoes` |
@@ -943,6 +989,10 @@ O registro em `analises.json`:
   "diagnostico": "...",
   "justificativa": "...",
   "confianca": "alta",
+  "passar_para_pessoa": false,
+  "motivo_para_pessoa": null,
+  "consultas": [],
+  "consultado": null,
   "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." },
   "reprovada": false,
   "recusas": [],
@@ -960,12 +1010,15 @@ O registro em `analises.json`:
 | Campo | Significado |
 | --- | --- |
 | `resultado` | `executado` (passou nas travas: a IA fez, com envio simulado), `barrado` (vai para um operador) ou `falhou` (o lote parou neste caso; é refeito na próxima vez) |
-| `barrado_por` | `trava`, `ia` (a única trava é a confiança baixa), `conferencia` (reprovada duas vezes), `cota` ou `falha` (só em `falhou`); `null` em `executado` |
+| `barrado_por` | `trava`, `ia` (só ela barrou: `ia_passou` ou `confianca_baixa`), `conferencia` (reprovada duas vezes), `cota` ou `falha` (só em `falhou`); `null` em `executado` |
 | `travas` | Todas as que pegaram o caso. `valor` e `limite` são `null` quando a trava não é numérica |
 | `como` | Só em `executado`: `mensagem`, `reembolso`, `encerramento`, `acompanhamento` (já esperava resposta: não manda outra) ou `registro` (a mensagem não compensa) |
 | `acao`, `diagnostico`, `justificativa`, `confianca`, `valor_recuperavel` | `null` quando a resposta foi reprovada |
+| `passar_para_pessoa`, `motivo_para_pessoa` | A IA preferiu não resolver sozinha, e por quê. `acao` continua sendo o que ela recomenda |
+| `consultas` | O que ela consultou antes de decidir: lista de `{ "consulta", "resumo" }`. Só com duas ou mais opções |
+| `consultado` | O texto que ela leu nas consultas, usado para conferir o que ela cita |
 
-Códigos de trava: `ja_enviado` (o agente já mandou outra ação deste pedido), `texto_reprovado`, `risco_alto`, `reembolso_acima_do_limite`, `acima_do_limite`, `teto_do_dia`, `confianca_baixa`, `resposta_reprovada`, `mencao_juridica`, `cliente_com_varias_excecoes`, `em_analise`, `lote_bloqueado`, `so_atraso`, `segundo_reenvio`, `custa_mais`, `atraso_longo_sem_valor` e `regras_indisponiveis`.
+Códigos de trava: `ja_enviado` (o agente já mandou outra ação deste pedido), `texto_reprovado`, `risco_alto`, `reembolso_acima_do_limite`, `acima_do_limite`, `teto_do_dia`, `confianca_baixa`, `ia_passou`, `resposta_reprovada`, `mencao_juridica`, `em_analise`, `lote_bloqueado`, `so_atraso`, `segundo_reenvio`, `custa_mais`, `atraso_longo_sem_valor` e `regras_indisponiveis`.
 
 `sugestao.passou_para_pessoa` (sétima etapa) não depende desta.
 
@@ -1061,15 +1114,13 @@ Ganha `valor_em_risco_para_pessoa`, `travas_da_ia`, `cota_do_groq` e `teto_do_cl
 Uma vez por dia, perto das 8h de Brasília, o GitHub Actions ([rodada.yml](../.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`. Também dá para disparar à mão (Actions, "Rodada da IA", "Run workflow").
 
 1. Lê os pedidos e as análises no Vercel Blob privado.
-2. Analisa o que falta: primeiro os casos da lista de hoje, depois o resto da fila, até a cota do provedor. O que já foi analisado sobre os mesmos fatos é pulado.
+2. Investiga as causas, escreve a política e monta o plano do dia, se os dados mudaram. Depois analisa um a um os casos da lista de hoje e os que ficaram sem diretriz, até a cota do provedor. O que já foi analisado sobre os mesmos fatos é pulado.
 3. Aplica as travas e registra o envio **simulado** do que passou com mensagem ou reembolso, sem chamar o modelo de novo. Não repete o que já tem registro.
-4. Grava `analises.json` e `rodada.json` no Blob. O site lê os dois (relê a cada 60 s).
+4. Grava `padroes.json`, `politica.json`, `plano.json`, `analises.json` e `rodada.json` no Blob. Em `analises.json`, da política só entra o que já teve envio. O site lê os arquivos (relê a cada 60 s).
 
 O teto de R$ 5.000 soma os envios registrados no mesmo dia do calendário de Brasília, em todas as rodadas do dia. O que fica de fora por causa dele (`teto_do_dia`) é avaliado de novo no dia seguinte.
 
 Sem `--blob`, a mesma rodada usa a pasta `dados/`. O terminal mostra só contagens e por que parou (cota do dia ou segundos de espera pedidos), porque o log do repositório é público.
-
-A fila e os totais do site continuam vindo da regra.
 
 ---
 
@@ -1101,3 +1152,52 @@ Nos itens das listas, `analise_ia.concorda_com_regra` é `true`, `false` ou `nul
 ```
 
 Os pedidos que o agente está analisando agora, marcados pela rodada ou pelo `analisar_pedidos`. Vazia quando não há nenhum. Marca com mais de 5 minutos é ignorada. No site publicado, o servidor relê a marca a cada 10 s, mas o cache do Vercel Blob pode atrasá-la em até 60 s. O resultado de um caso pode aparecer depois que a marca some: a rodada envia as análises ao Blob de 10 em 10.
+
+---
+
+# Décima segunda etapa: a política da IA
+
+A IA decide por grupo de casos, e o código aplica a decisão a cada pedido, com as mesmas travas. Vale a análise individual, se houver; senão, a política. Onde se lê acima "sem análise", leia "sem decisão da IA".
+
+## `GET /api/politica` (nova)
+
+```json
+{
+  "politica": { "feito_em": "2026-01-01T12:00:00Z", "modelo": "...", "provedor": "anthropic", "simulacoes": 0, "custo_usd": 0.0, "diretrizes": 0 },
+  "grupos": [
+    {
+      "codigo": "avaria_transporte|entregue|transportadora=Transportadora X",
+      "rotulo": "Avaria no transporte, já entregue, Transportadora: Transportadora X",
+      "casos": 0,
+      "valor_em_risco": 0.0,
+      "tem_causa": true,
+      "diretriz": {
+        "acao_rotulo": "Reenviar o pedido",
+        "reembolsar_ate": null,
+        "reembolsos": 0,
+        "cuidados": ["Enviar por outra transportadora"],
+        "quem": "agente",
+        "confianca": "media",
+        "motivo": "...",
+        "mensagens": [{ "acao_rotulo": "...", "destinatario": "cd", "assunto": "... {pedido}", "texto": "..." }]
+      },
+      "resolvidos": 0,
+      "para_pessoa": 0,
+      "individuais": 0
+    }
+  ],
+  "placar": {
+    "faixas": [{ "chance": 0.1, "regra": 0.0, "regra_com_cuidados": 0.0, "ia": 0.0 }],
+    "ganha_a_partir_de": { "regra": 0.0, "regra_com_cuidados": 0.0 },
+    "sujeitos_a_repetir": { "regra": 0, "regra_com_cuidados": 0, "ia": 0 },
+    "acoes_diferentes": 0, "com_cuidado": 0, "cobertos": 0, "total": 0
+  }
+}
+```
+
+- Sem política: `politica` e `placar` são `null`, e `grupos` vem vazia.
+- `grupos` vem do maior valor em risco para o menor. `diretriz` é `null` no grupo que a IA não decidiu. Só totais, sem pedido nem cliente; os e-mails são modelos com lacunas entre chaves.
+- `resolvidos` e `para_pessoa` são o desfecho dos casos, contando as `individuais`.
+- `placar`: o recuperado se a fila inteira fosse tratada de uma vez, em cada `chance` (0 a 1) de o mesmo problema se repetir num reenvio sem cuidado. A chance é premissa nossa. `ganha_a_partir_de` é a chance a partir da qual a política passa cada lado; `null` se não passa.
+
+Nas outras rotas, `analise_ia` traz `origem` (`politica` ou `individual`), também nos itens de `/api/analises`. O detalhe do caso e esses itens trazem `cuidados` (rótulos, vazia nas análises individuais). `contagem` de `/api/analises` ganha `pela_politica`. `/api/premissas` ganha `chance_de_repetir`.

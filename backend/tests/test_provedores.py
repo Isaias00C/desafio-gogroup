@@ -13,11 +13,14 @@ import httpx
 import httpx2
 import pytest
 
-from agente import provedores, ritmo
+from agente import analise, provedores, ritmo
 from agente.provedores import ChamadaInvalida, FalhaDoModelo, LimiteAtingido, SemChave
 from agente.roteador import Medidor, Roteador, TetoDeGasto, custo_usd, ler_provedor, ler_teto
 from repositories import uso_do_modelo
+from services.analises import Analises, montar_contexto
+from services.fila import montar_fila
 from services.premissas import COTA_DO_GROQ
+from services.regras import carregar_regras
 
 MENSAGENS = [{"role": "system", "content": "Instruções."}, {"role": "user", "content": "Pedido T1."}]
 FERRAMENTAS = [{
@@ -121,7 +124,7 @@ def test_o_claude_vai_sem_parametros_recusados_e_com_escolha_auto(rede, com_as_d
     [(_, corpo)] = rede.pedidos
     assert corpo["model"] == "claude-haiku-5-5"
     assert not {"temperature", "top_p", "top_k", "thinking"} & set(corpo)
-    assert corpo["tool_choice"] == {"type": "auto"}
+    assert corpo["tool_choice"] == {"type": "auto"} and corpo["tools"][0]["strict"] is True
     assert corpo["output_config"] == {"effort": "medium"}
     assert "chamando a ferramenta registrar" in json.dumps(corpo["system"], ensure_ascii=False)
     assert resposta["usage"]["total_tokens"] == 1500 and resposta["provedor"] == "anthropic"
@@ -142,6 +145,58 @@ def test_o_raciocinio_do_claude_volta_na_chamada_seguinte_e_nao_vai_para_o_groq(
 
     assert [b["type"] for b in rede.pedidos[1][1]["messages"][1]["content"]] == ["thinking", "tool_use"]
     assert "assinatura" not in json.dumps(rede.pedidos[2][1])
+
+
+class ClaudeQueConfereOPassado:
+    """Como a API: recusa com 400 o raciocínio devolvido se algo antes dele mudou."""
+
+    def __init__(self, *entradas):
+        self.entradas, self.pedidos, self.origem = list(entradas), [], {}
+
+    def __call__(self, pedido):
+        corpo = json.loads(pedido.content)
+        self.pedidos.append(corpo)
+        for posicao, mensagem in enumerate(corpo["messages"]):
+            for bloco in mensagem["content"] if isinstance(mensagem["content"], list) else []:
+                if bloco["type"] == "thinking":
+                    antes = (corpo["system"], corpo["tools"], corpo["messages"][:posicao])
+                    if self.origem[bloco["signature"]] != antes:
+                        return self._responder(pedido, 400, {"error": {"type": "invalid_request_error"}})
+        numero = f"a{len(self.pedidos)}"
+        self.origem[numero] = (corpo["system"], corpo["tools"], corpo["messages"])
+        nome, argumentos = self.entradas.pop(0)
+        status, resposta, _ = da_anthropic()
+        resposta["content"] = [
+            {"type": "thinking", "thinking": "", "signature": numero},
+            {"type": "tool_use", "id": f"toolu_{numero}", "name": nome, "input": argumentos},
+        ]
+        return self._responder(pedido, status, resposta)
+
+    def _responder(self, pedido, status, corpo):
+        return httpx2.Response(status, json=corpo, request=pedido)
+
+
+@pytest.mark.parametrize("quase_iguais", [True, False])
+def test_mudar_a_ferramenta_pedida_nao_mexe_no_que_o_claude_ja_viu(
+    criar_pedido, monkeypatch, com_as_duas_chaves, quase_iguais
+):
+    """Consultar, consultar de novo, registrar errado e corrigir: a ferramenta pedida muda no caminho."""
+    monkeypatch.setattr(analise, "DIFERENCA_PEQUENA", 1e9 if quase_iguais else 0.0)
+    claude = ClaudeQueConfereOPassado(
+        ("consultar_dados", {"consultas": ["investigar_causa"]}),
+        ("consultar_dados", {"consultas": ["buscar_casos_parecidos"]}),
+        ("registrar_decisao", {}),
+        ("registrar_decisao", {}),
+    )
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", claude)
+    fila = tuple(montar_fila([criar_pedido(order_id="T1", valor=80.0)]))
+    contexto = montar_contexto(fila, carregar_regras(), rotas={})
+
+    guardada = Analises().analisar(fila[0], contexto, provedores.conversar_anthropic)
+
+    assert len(claude.pedidos) == 4 and len(guardada["consultas"]) == 2 and len(guardada["recusas"]) == 2
+    ultimo = claude.pedidos[2]["messages"][-1]["content"]
+    assert [b["type"] for b in ultimo] == ["tool_result", "text"] and "registrar_decisao" in ultimo[1]["text"]
 
 
 def test_sem_chamada_de_ferramenta_a_lista_vem_vazia(rede, com_as_duas_chaves):
@@ -359,3 +414,27 @@ def test_o_servidor_e_os_scripts_sobem_sem_carregar_o_langchain():
     pasta = Path(__file__).resolve().parents[1]
 
     assert subprocess.run([sys.executable, "-c", codigo], cwd=pasta, check=False).returncode == 0
+
+
+def test_toda_ferramenta_cabe_no_modo_estrito():
+    """O modo estrito recusa a chamada inteira se um objeto for aberto ou se houver limite de tamanho."""
+    from agente import executor, ferramentas, leituras, padroes, plano, redacao
+
+    todas = [
+        analise.CONSULTAR, analise.ferramenta(["reenviar"]), *ferramentas.montar_ferramentas(["reenviar"]),
+        *executor.FERRAMENTAS, *(leituras.montar_ferramenta(t) for t in leituras.SITUACOES),
+        *padroes.montar_ferramentas(["extravio"]), *plano._ferramentas(["extravio"]), redacao.FERRAMENTA,
+    ]
+
+    def conferir(esquema):
+        assert set(esquema) <= {
+            "type", "properties", "required", "additionalProperties", "items", "enum", "anyOf", "description"
+        }
+        if esquema.get("type") == "object":
+            assert esquema["additionalProperties"] is False and set(esquema["required"]) == set(esquema["properties"])
+        filhos = [*esquema.get("properties", {}).values(), *esquema.get("anyOf", [])]
+        for filho in [*filhos, esquema["items"]] if "items" in esquema else filhos:
+            conferir(filho)
+
+    for ferramenta in todas:
+        conferir(ferramenta["function"]["parameters"])

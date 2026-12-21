@@ -11,7 +11,9 @@ from agente.provedores import FalhaDoModelo, LimiteAtingido, SemChave
 from agente.redacao import TENTATIVAS, redigir
 from agente.ritmo import CotaDoScript, Ritmo
 from agente.roteador import Medidor
+from agente.padroes import VERSAO as VERSAO_DOS_PADROES
 from repositories import briefing_json
+from repositories.padroes_json import ArquivoDePadroes
 from services import briefing, leituras, respostas, simulacao
 from services.causas import analisar_causas
 from services.analises_na_tela import AnalisesNaTela
@@ -28,7 +30,7 @@ def main() -> None:
     pedidos, _ = carregar()
     fila = AnalisesNaTela().aplicar(tuple(montar_fila(pedidos)), carregar_regras())  # os mesmos números do site
     acompanhamento = simulacao.simular(fila, leituras.carregar_leituras())
-    base = briefing.montar(fila, respostas.resumo(fila), acompanhamento, analisar_causas(fila))
+    base = briefing.montar(fila, respostas.resumo(fila), acompanhamento, analisar_causas(fila, ArquivoDePadroes(VERSAO_DOS_PADROES).ultima()))
     if briefing.aplicar_redacao(base, briefing_json.ler_redacao())["autor"] == "ia":
         print("A redação guardada ainda vale.")
         return

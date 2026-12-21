@@ -37,7 +37,7 @@ export default function Resultados() {
 
 function Painel({ corrida }: { corrida: Corrida }) {
 	const restantes = useParametros().get("medida") === "fila";
-	const { dias, casos, analisados } = corrida;
+	const { dias, casos, total, encerrados, analisados } = corrida;
 	const campo = restantes ? "restam" : "recuperado";
 	const [primeiro, ultimo] = [dias[0], dias.at(-1)!];
 	const { chegada, agente } = corrida.lados;
@@ -67,15 +67,19 @@ function Painel({ corrida }: { corrida: Corrida }) {
 					},
 					{
 						id: "perdido",
-						rotulo: "Perdido pela espera",
+						rotulo: "Perda esperada pela espera",
 						valor: `${dinheiroInteiro(ultimo.agente.perdido)} contra ${dinheiroInteiro(ultimo.chegada.perdido)}`,
-						nota: "clientes que cancelam enquanto o atraso cresce",
+						nota: "valor médio esperado: quanto o atraso a mais aumenta a chance de cancelar, vezes o valor do pedido",
 					},
 					{
 						id: "agente",
 						rotulo: "Resolvidos pelo agente",
-						valor: `${numero(corrida.do_agente)} de ${numero(casos)}`,
-						nota: `${numero(corrida.do_time)} vão para o time`,
+						valor: `${numero(corrida.do_agente + encerrados)} de ${numero(total)}`,
+						nota:
+							`${numero(corrida.do_time)} vão para o time` +
+							(encerrados > 0
+								? `; inclui ${plural(encerrados, "alarme falso encerrado", "alarmes falsos encerrados")}`
+								: ""),
 					},
 				]}
 			/>
@@ -100,7 +104,7 @@ function Painel({ corrida }: { corrida: Corrida }) {
 						titulo: "Espera média até o tratamento",
 						chegada: chegada.espera_media_dias,
 						agente: agente.espera_media_dias,
-						formatar: (n) => `${numeroDecimal(n)} dias`,
+						formatar: emDias,
 					},
 				]}
 			/>
@@ -203,7 +207,7 @@ function Painel({ corrida }: { corrida: Corrida }) {
 					{
 						id: null,
 						rotulo: "Valor recuperado",
-						total: Math.round(ultimo.agente.recuperado),
+						total: dinheiroInteiro(ultimo.agente.recuperado),
 					},
 					{ id: "fila", rotulo: "Casos na fila", total: casos },
 				]}
@@ -227,12 +231,15 @@ function Painel({ corrida }: { corrida: Corrida }) {
 				/>
 			</section>
 			<p className="nota">
-				Já analisados pela IA: <strong>{numero(analisados)}</strong> de{" "}
-				{numero(casos)}. O restante é projeção: as travas atuais sobre a ação da
-				regra, supondo que o agente analise a fila toda no primeiro dia. O time
-				trata {numero(corrida.capacidade_dia)} por dia nos dois lados. Os envios
-				são simulados. Num atraso sem entrega, quanto mais o caso espera, maior
-				a chance de cancelar pela tabela do desafio, e isso sai do valor
+				Decididos pela IA: <strong>{numero(analisados)}</strong> de{" "}
+				{numero(total)}, pela política ou por análise individual.{" "}
+				{analisados < total &&
+					"O que ela ainda não decidiu conta como trabalho do time: a regra não decide no lugar dela. "}
+				{encerrados > 0 &&
+					`Do total, ${numero(casos)} estão na fila e ${plural(encerrados, "foi encerrado", "foram encerrados")} como alarme falso. `}
+				O time trata {numero(corrida.capacidade_dia)} por dia nos dois lados. Os
+				envios são simulados. Num atraso sem entrega, quanto mais o caso espera,
+				maior a chance de cancelar pela tabela do desafio, e isso sai do valor
 				recuperado. Os outros tipos de exceção não perdem valor com a espera.
 			</p>
 		</div>
@@ -244,6 +251,12 @@ type Linha = {
 	formatar: (n: number) => string;
 	chegada: number;
 	agente: number;
+};
+
+/** O singular vale para o número já arredondado: 1,04 aparece como "1 dia". */
+const emDias = (n: number) => {
+	const texto = numeroDecimal(n);
+	return `${texto} ${texto === "1" ? "dia" : "dias"}`;
 };
 
 /** NaN: ainda não há análise para medir o custo. */

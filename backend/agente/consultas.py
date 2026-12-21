@@ -224,7 +224,7 @@ def investigar_causa(excecao: Excecao, operacao: Operacao) -> Resultado:
     causa = causa_do_pedido(p)
     if causa is None:
         do_tipo = next((c for c in DE_PROCESSO if c.universo(p)), None)
-        nota = f"Este pedido não segue o padrão do tipo ({do_tipo.titulo})." if do_tipo else "O tipo não tem padrão."
+        nota = f"A causa que se repete neste tipo ({do_tipo.titulo}) é de outros pedidos, não deste." if do_tipo else "O tipo não tem padrão."
         return Resultado(
             {"causa_provavel": None, "observacao": nota, "cuidado_ao_agir": alerta},
             "Sem causa de processo identificada para este pedido",

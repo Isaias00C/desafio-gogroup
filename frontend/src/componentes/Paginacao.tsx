@@ -9,6 +9,7 @@ type Props = {
 }
 
 export default function Paginacao({ pagina, porPagina, total, irPara, nome = 'Páginas da lista' }: Props) {
+  if (total === 0) return null
   const de = (pagina - 1) * porPagina + 1
   const ate = Math.min(total, pagina * porPagina)
   return (

@@ -1,6 +1,6 @@
 # Agente de acompanhamento: desenho
 
-**Situação:** implementado como simulação. Onde houver diferença, vale a seção "Quinta etapa" de `docs/api.md`: o passo é decidido pelo código a partir da leitura, e o agente não redige mensagens.
+**Situação:** implementado como simulação. Onde houver diferença, vale a seção "Quinta etapa" de `docs/api.md`: a IA decide o passo, o código só barra gasto e casos que são de uma pessoa, e o agente não redige mensagens.
 
 Hoje a mensagem sai e o caso para. Este agente conduz o caso até fechar: lê a resposta, decide o próximo passo e só chama uma pessoa quando precisa.
 
