@@ -2,11 +2,33 @@
 
 Solução para o **Problema 2 (Operações)**: receber a fila de pedidos com exceção e ajudar o time a priorizar, investigar e resolver.
 
-**Situação:** funciona na máquina local: página, API, política da IA, análises e envio automático (simulado). O site publicado ainda roda uma versão anterior.
+**Site, sem login:** https://desafio-gogroup-nine.vercel.app
+
+Os envios são **simulados**: nenhum e-mail, reenvio ou reembolso sai de verdade.
+
+## Resultado
+
+A fila inteira, tratada por ordem de chegada ou pelo agente de IA mais o time. Medido em 21/12/2026:
+
+| | Ordem de chegada | Agente de IA + time |
+| --- | --- | --- |
+| Dias para zerar a fila | 13 | 6 |
+| Horas do time | 371 | 172 |
+| Espera média de um caso | 5,7 dias | 1,1 dia |
+| Atrasos longos tratados no primeiro dia, de 515 | 91 | 377 |
+| Recuperado no primeiro dia | R$ 2.371 | R$ 15.054 |
+| Recuperado no total | R$ 26.306 | R$ 27.835 |
+| Perdido por causa da espera | R$ 1.610 | R$ 81 |
+| Custo da IA na fila inteira | zero | US$ 0,21 |
+
+- **A IA decidiu os 2.000 pedidos.** 1.138 não precisam de uma pessoa: 624 têm e-mail ou reembolso, 256 só ficam registrados, porque a mensagem custaria mais do que salva, 147 são alarmes falsos e 111 já esperavam resposta. Os outros 862 vão para o time, com a recomendação da IA.
+- **O ganho é o tempo.** O total recuperado muda pouco, porque no fim os dois lados tratam a fila inteira.
+- **Os valores em reais são estimativas,** com premissas nossas que aparecem na tela. A maior é a chance de cada ação funcionar.
+- **Os números mudam um pouco a cada dia,** com a rodada da IA e o limite diário de gasto. Os de agora estão na aba Resultados.
 
 ## Quem decide
 
-A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos que vão para o time. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
+A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos da lista de hoje, até a cota do dia. Em 21/12/2026, a política decidia 1.916 pedidos e a análise individual, 84. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
 
 | Se o mesmo problema se repete em | Só a regra | Regra com cuidados escritos à mão | Política da IA |
 | --- | --- | --- | --- |
@@ -23,19 +45,22 @@ Todos os dias, parte dos pedidos sai do fluxo normal: atrasa, extravia, falha na
 
 São 2.000 pedidos na fila e capacidade para 150 tratativas por dia, ou seja, mais de 13 dias de trabalho só para o que já está aberto. A ordem em que se trata muda o resultado.
 
-## O que vamos fazer
+## O que a solução faz
 
-Proposta inicial, em quatro partes:
+1. **Investiga.** O agente cruza os dados (impressora, turno, transportadora, lote) e aponta as 5 maiores causas das exceções. O código confere as contagens e soma o valor em risco.
+2. **Decide.** A IA escreve a política de cada grupo de casos e, até a cota do dia, analisa um a um os da lista de hoje.
+3. **Executa.** O que passa nas travas sai com o e-mail escrito pela IA (envio simulado). Depois, ela lê as respostas, também simuladas, e escolhe o próximo passo.
+4. **Organiza o dia do time.** Monta a lista dos 150 casos de hoje, com vagas reservadas para os atrasos longos e o plano do dia do agente. Uma pessoa aprova o que passa dos limites.
+5. **Mostra o resultado.** Compara com a ordem de chegada em dinheiro, dias, horas do time e espera.
 
-1. **Priorizar.** Calcular o dinheiro em risco de cada pedido (cancelamento, reenvio, reembolso e perda de recompra) e montar a lista dos 150 que devem ser tratados hoje, com o motivo de cada um. O agente de IA classifica o esforço de cada caso, e os simples vêm antes.
-2. **Investigar.** Mostrar as 5 maiores causas das exceções. O agente cruza os dados (impressora, turno, transportadora, lote), vê o valor em risco de cada grupo e aponta as causas; o código confere as contagens e soma o valor em risco.
-3. **Resolver com um agente de IA.** O agente trabalha sozinho, fora da página: escreve e manda os e-mails do que as regras liberam (mensagens, reenvios e refações, com envio simulado) ou passa o caso para uma pessoa, e aí ele volta para a fila do time, investiga os pedidos que pedem aprovação, lê as respostas (simuladas) que chegam aos casos em acompanhamento e redige o briefing. Uma pessoa aprova o que passa dos limites. O site mostra totais e, por pedido, só o código e o que foi decidido.
-4. **Provar com números.** Comparar a nossa fila com a ordem de chegada e mostrar quanto dinheiro a mais é recuperado.
+A tela tem dois perfis, que só mudam as abas:
 
-## O que entregar
+| Perfil | Abas |
+| --- | --- |
+| Operador | Exceções em aberto e Exceções tratadas |
+| Gestão | Briefing, Política da IA, Resultados, Decisões e Causas de exceção |
 
-- Link público da solução funcionando, sem login e sem senha.
-- Repositório público no GitHub com o código.
+Nas listas, cada pedido aparece só com o código, a decisão e o e-mail. O caso aberto traz os dados do pedido, sem o código do cliente nem o total de compras dele.
 
 ## Como rodar
 
@@ -56,11 +81,11 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:5173. A parte superior deve mostrar o resumo dos pedidos.
+Abra http://localhost:5173. A tela inicial mostra o resumo dos pedidos e os dois perfis.
 
 O backend lê os arquivos do desafio na pasta `dados/`, na raiz do projeto. Para usar outra pasta, defina a variável de ambiente `DADOS_DIR`. Sem os arquivos, a tela avisa que os dados não foram encontrados.
 
-No site publicado, os mesmos três CSVs ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. As investigações da IA são lidas de lá, em `investigacoes.json`; o site não grava no Blob, então é preciso enviar o arquivo depois de rodar o script. A exceção é a rodada diária da IA, que grava as próprias análises lá.
+No site publicado, os mesmos três CSVs e o que a IA gravou ficam num Vercel Blob privado, fora do repositório. O backend lê de lá quando existe `BLOB_STORE_ID` ou `BLOB_READ_WRITE_TOKEN`. O site só lê: quem grava no Blob é a rodada diária.
 
 Testes do backend: `uv run pytest`, dentro de `backend/`.
 
@@ -71,17 +96,17 @@ O agente usa o modelo `openai/gpt-oss-120b`, pelo [Groq](https://console.groq.co
 O site não chama o modelo: abrir ou usar a página não gasta nada. Quem chama são a rodada diária e estes scripts, em `backend/`:
 
 ```
-uv run python -m scripts.gerar_leituras             # lê cada resposta simulada do catálogo, sem dado de pedido
-uv run python -m scripts.testar_reembolso           # tenta enganar a IA com frases inventadas; só imprime
-uv run python -m scripts.redigir_briefing           # redige o briefing a partir dos totais
-uv run python -m scripts.investigar_lote --maximo 10   # investiga os pedidos de hoje que pedem aprovação
-uv run python -m scripts.investigar_padroes            # o agente descobre as 5 maiores causas das exceções
-uv run python -m scripts.escrever_politica             # a IA escreve a política de cada grupo, a partir das causas
-uv run python -m scripts.planejar_dia                  # o agente divide as vagas do dia do time (o analisar_pedidos também faz)
-uv run python -m scripts.analisar_pedidos --maximo 50  # a IA analisa uma amostra e o código aplica as travas
+uv run python -m scripts.rodada                        # a rodada inteira: causas, política, plano, análises e envio simulado
+uv run python -m scripts.investigar_padroes            # só as causas: o agente descobre as 5 maiores
+uv run python -m scripts.escrever_politica             # só a política de cada grupo, a partir das causas
+uv run python -m scripts.planejar_dia                  # só o plano: o agente divide as vagas do dia do time
+uv run python -m scripts.analisar_pedidos --hoje --maximo 50  # só as análises, um pedido por vez
+uv run python -m scripts.redigir_briefing              # redige o briefing a partir dos totais
+uv run python -m scripts.gerar_leituras                # lê cada resposta simulada do catálogo, sem dado de pedido
+uv run python -m scripts.testar_reembolso              # tenta enganar a IA com frases inventadas; só imprime
 ```
 
-O produto é "IA primeiro": a IA decide todos os pedidos, pela política ou um a um, e o código barra o que vai para uma pessoa (valor em risco acima de R$ 150, reembolso acima de R$ 30, reenvio acima de R$ 60, teto de R$ 5.000 por dia, confiança baixa e outras, em [regras-do-agente.md](backend/agente/docs/regras-do-agente.md)). O que passa, a IA fez, com envio simulado; o que a IA ainda não decidiu aguarda e não sai sozinho. O `analisar_pedidos` grava `dados/analises.json`, que manda na fila do site, e `dados/relatorio_analises.md`, para conferir o acerto à mão. Com `--hoje`, analisa a lista de hoje em vez da amostra. Com `--medir`, só estima o tamanho, sem chamar o modelo. Com `--refazer-reprovadas`, analisa de novo os casos em que a conferência recusou as respostas. Com `--provedor anthropic --rotulo haiku`, roda a mesma amostra no Claude, em arquivos separados, para comparar.
+O produto é "IA primeiro": a IA decide todos os pedidos, pela política ou um a um, e o código barra o que vai para uma pessoa (valor em risco acima de R$ 150, reembolso acima de R$ 30, reenvio acima de R$ 60, teto de R$ 5.000 por dia, confiança baixa e outras, em [regras-do-agente.md](backend/agente/docs/regras-do-agente.md)). O que passa, a IA fez, com envio simulado; o que a IA ainda não decidiu aguarda e não sai sozinho. O `analisar_pedidos` grava `dados/analises.json`, que vale mais que a política na fila do site, e `dados/relatorio_analises.md`, para conferir o acerto à mão. Sem `--hoje`, analisa uma amostra variada em vez da lista de hoje. Com `--medir`, só estima o tamanho, sem chamar o modelo. Com `--refazer-reprovadas`, analisa de novo os casos em que a conferência recusou as respostas. Com `--provedor anthropic --rotulo haiku`, roda a mesma amostra no Claude, em arquivos separados, para comparar.
 
 Cada um pula o que já foi feito e espera o limite por minuto. A priorização, os cálculos, as travas e o acompanhamento são código comum.
 
@@ -94,9 +119,9 @@ Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](.github/workflows/roda
 Para funcionar no site publicado:
 
 1. Nos segredos do repositório (Settings, Secrets and variables, Actions), crie `GROQ_API_KEY`, `ANTHROPIC_API_KEY` (opcional: assume quando a cota do Groq acaba, até US$ 3 por execução) e `BLOB_READ_WRITE_TOKEN` (o token do mesmo Blob onde estão os CSVs).
-2. Leve o código para a `main`: o GitHub só agenda o que está no branch padrão.
-3. Para aproveitar análises feitas localmente, envie `politica.json`, `padroes.json`, `plano.json` e `analises.json`, da pasta `dados/`, ao Blob, com esses nomes, antes da primeira rodada. Sem a política, o site mostra os casos como "aguardando".
-4. Dispare a primeira em Actions, "Rodada da IA", "Run workflow".
+2. Deixe o código na `main`: o GitHub só agenda o que está no branch padrão.
+3. Para aproveitar o que a IA já fez localmente, envie `politica.json`, `padroes.json`, `plano.json` e `analises.json`, da pasta `dados/`, ao Blob, com esses nomes, antes da primeira rodada. Sem a política, o site mostra os casos como "aguardando".
+4. Espere o horário ou dispare em Actions, "Rodada da IA", "Run workflow".
 
 A cota do Groq é da conta: rodar os scripts na máquina com a mesma chave gasta a da rodada. O GitHub pode atrasar o horário e desliga o agendamento de repositório público parado por 60 dias.
 
@@ -104,37 +129,32 @@ A cota do Groq é da conta: rodar os scripts na máquina com a mesma chave gasta
 
 | Limite | Valor | De quem |
 | --- | --- | --- |
-| Chamadas por investigação | até 6 | da aplicação |
-| Chamadas por caso executado | 1, ou 2 se o texto for recusado | da aplicação |
+| Chamadas na investigação das causas | até 10 | da aplicação |
+| Chamadas na política, por tipo de problema | até 6 | da aplicação |
+| Chamadas por pedido analisado | até 4, contando consultas e correção | da aplicação |
 | Chamadas por dia | 1.000 | da aplicação (o mesmo do plano grátis do Groq) |
 | Tokens por minuto | 8.000 | do Groq, na conta do projeto |
 | Tokens por dia | 200.000 | do Groq, na [tabela pública](https://console.groq.com/docs/rate-limits) |
 
 Os limites do Groq foram consultados em 17/12/2026 e podem mudar.
 
-### Consumo
+### Consumo e custo
 
-Investigações: medido em 5 investigações reais, em 17/12/2026. É uma amostra pequena.
+| O que a IA fez | Consumo |
+| --- | --- |
+| Política dos 2.000 pedidos, em 21/12/2026 | US$ 0,05 no Claude Haiku |
+| Política mais as análises individuais guardadas | US$ 0,21, com tudo ao preço do Haiku |
+| Uma análise individual completa, com consultas | cerca de 9.000 tokens |
+| As 20 leituras do catálogo de respostas, em 18/12/2026 | 19.598 tokens, uma vez só |
 
-| | Chamadas | Tokens de entrada | Tokens de saída | Total |
-| --- | --- | --- | --- | --- |
-| Uma investigação (média) | 2,2 | 3.900 | 1.100 | 5.000 (de 4.200 a 7.400) |
-| 25 investigações | 55 | 98.000 | 28.000 | 126.000 |
+Por isso a fila inteira não passa caso a caso: a política decide todos, e a análise individual fica para a lista do dia.
 
-Pela média, os limites do Groq comportam cerca de 39 investigações por dia. As 20 leituras do catálogo, em 18/12/2026, gastaram 20 chamadas e 19.598 tokens, uma vez só. A execução de 20 casos, em 19/12/2026, gastou 20 chamadas e 17.362 tokens. Uma análise individual completa, com consultas, gasta cerca de 9.000 tokens. Por isso a fila inteira não passa caso a caso: a política dos 2.000 pedidos, em 21/12/2026, custou US$ 0,05 no Haiku.
+| Modelo | US$ por milhão de tokens (entrada / saída) | Uso |
+| --- | --- | --- |
+| Groq, plano grátis | zero | vem primeiro, até a cota do dia |
+| Claude Haiku 5.5 | 0,10 / 0,50 | entra quando a cota do Groq acaba; escreveu a política atual |
 
-### Custo
-
-| Opção | US$ por milhão de tokens (entrada / saída) | 25 investigações | 30 dias, 25 por dia |
-| --- | --- | --- | --- |
-| Groq, sem pagar (**em uso**) | zero | zero | zero |
-| Groq pago | 0,33 / 0,71 | US$ 0,05 | US$ 1,57 |
-| Claude Haiku 5.5 | 0,10 / 0,50 | US$ 0,02 | US$ 0,71 |
-| Claude Sonnet 5.5 | 2,00 / 10,00 | US$ 0,48 | US$ 14,30 |
-
-- **Os valores do Claude são estimativa,** com os tokens medidos no Groq. Cada modelo conta tokens de um jeito: com 30% a mais, o Haiku vai a US$ 0,03 nas 25 investigações. A qualidade das respostas do Claude não foi testada.
-- **A API do Claude não tem plano grátis.** Por isso o Groq vem primeiro, e o Claude só entra quando a cota do dia acaba.
-- **Preços consultados em 17/12/2026:** [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) e [Claude](https://platform.claude.com/docs/en/about-claude/pricing).
+Preços consultados em 17/12/2026, no [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) e no [Claude](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ## Verificações automáticas
 
@@ -155,7 +175,11 @@ O Vercel publica a `main` no link público e a `develop` num link de teste.
 | [frontend/](frontend/) | Tela em React + Vite (TypeScript) |
 | [backend/](backend/) | API em FastAPI |
 | [vercel.json](vercel.json) | Publica o front e o back no mesmo projeto do Vercel |
+| [docs/explicacao-do-projeto.md](docs/explicacao-do-projeto.md) | Como cada número é calculado, as premissas, os resultados e os pontos fracos |
+| [backend/agente/docs/regras-do-agente.md](backend/agente/docs/regras-do-agente.md) | O que o agente faz sozinho e o que vai para uma pessoa. O código lê os limites daqui |
 | [docs/api.md](docs/api.md) | O que cada rota da API devolve |
-| [docs/o-que-fazer.md](docs/o-que-fazer.md) | O que falta fazer, decisões em aberto e o que já descobrimos nos dados |
+| [docs/agente-acompanhamento.md](docs/agente-acompanhamento.md) | Como o agente conduz um caso até fechar, com respostas simuladas |
+| [docs/o-que-fazer.md](docs/o-que-fazer.md) | O que foi feito, o que ficou de fora e o que descobrimos nos dados |
+| [docs/opspilot_ai_especificacao.md](docs/opspilot_ai_especificacao.md) | A visão de produto que serviu de referência. Não descreve o que está pronto |
 
 A pasta `dados/` e o arquivo `docs/enunciado.md` existem só na máquina local, porque o desafio não permite compartilhar os dados nem o enunciado.

@@ -6,6 +6,22 @@ desenvolvimento e validação\
 **Produto:** Plataforma inteligente de gestão de exceções operacionais\
 **Organização de referência:** GoGroup
 
+> **Leia antes.** Este documento é a visão de produto que serviu de
+> referência, escrita antes da implementação. **Não descreve o que está
+> pronto.** O funcionamento atual está no [README](../README.md) e na
+> [explicação do projeto](explicacao-do-projeto.md). As maiores
+> diferenças:
+>
+> | Aqui | No projeto |
+> | --- | --- |
+> | Copiloto: a IA recomenda | A IA decide, e o código aplica limites de dinheiro |
+> | Score `P` com pesos | Valor recuperável em reais, vagas reservadas e plano do dia da IA |
+> | Reembolso e reenvio sempre com aprovação | Saem sem aprovação até R$ 30 e R$ 60, com teto por dia |
+> | Next.js, Tailwind e Recharts | React com Vite e CSS próprio |
+> | PostgreSQL, filas e workers | CSV e JSON num Vercel Blob privado, com uma rodada diária |
+> | Chat, login e permissões | Não existem: o link é público |
+> | Monitoramento contínuo | Uma foto de 30/09/2026, com respostas simuladas |
+
 ------------------------------------------------------------------------
 
 ## 1. Visão do produto

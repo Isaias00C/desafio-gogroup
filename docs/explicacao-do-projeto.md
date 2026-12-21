@@ -1,17 +1,15 @@
 # Explicação do projeto
 
-> **Atualização de 21/12/2026.** A IA passou a ser o motor: ela escreve a política de cada grupo de casos, e a regra descrita nas seções 6, 7 e 9 virou só comparação. Os números daqui são da regra. O funcionamento atual está no [README](../README.md) e nas [regras do agente](../backend/agente/docs/regras-do-agente.md), seção 10.
-
 O que o projeto faz, por que foi feito assim, de onde vem cada número e o que ainda é frágil.
 
-Os resultados em reais foram calculados rodando o código atual sobre os dados do desafio. Os exemplos de conta usam pedidos inventados.
+Os resultados foram medidos em **21/12/2026**, sobre os dados do desafio. Eles mudam um pouco a cada dia, com a rodada da IA e o limite diário de gasto: os de agora estão no [site](https://desafio-gogroup-nine.vercel.app). Os exemplos de conta usam pedidos inventados.
 
 1. [O projeto em um minuto](#1-o-projeto-em-um-minuto)
 2. [Como funciona, do CSV à tela](#2-como-funciona-do-csv-à-tela)
 3. [Preparo dos dados](#3-preparo-dos-dados)
 4. [As fórmulas](#4-as-fórmulas)
 5. [Valores que nós inventamos](#5-valores-que-nós-inventamos)
-6. [A escolha da ação e a fila](#6-a-escolha-da-ação-e-a-fila)
+6. [A decisão e a fila](#6-a-decisão-e-a-fila)
 7. [Resultados](#7-resultados)
 8. [Causas](#8-causas)
 9. [O agente de IA](#9-o-agente-de-ia)
@@ -21,51 +19,48 @@ Os resultados em reais foram calculados rodando o código atual sobre os dados d
 
 ## 1. O projeto em um minuto
 
-**Problema.** Há 2.000 pedidos com exceção (atraso, extravio, avaria, item faltante e outros) e o time trata 150 por dia, por ordem de chegada. São mais de 12 dias de trabalho, e a ordem decide quanto dinheiro se salva.
+**Problema.** Há 2.000 pedidos com exceção (atraso, extravio, avaria, item faltante e outros), e o time trata 150 por dia, por ordem de chegada. São mais de 12 dias de trabalho, e a ordem decide quanto dinheiro se salva.
 
-**Solução.** Para cada pedido, o código:
+**Solução.** A IA é o motor, e o código é o limite:
 
-1. estima quanto a empresa perde se ninguém agir (**valor em risco**);
-2. testa as ações possíveis e calcula quanto cada uma salva, já sem o custo dela (**valor recuperável**);
-3. fica com a ação que mais salva;
-4. ordena a fila por esse valor;
-5. envia sozinho as mensagens que não dependem de aprovação (envio **simulado**). Os 150 primeiros do que sobra são os do time hoje.
+1. a IA **investiga** os dados e aponta as maiores causas;
+2. escreve a **política da operação**: para cada grupo de casos, o que fazer, com que cuidado, quem trata e o e-mail;
+3. **analisa um a um** os casos da lista de hoje, até a cota do dia;
+4. o código aplica a política a cada pedido, faz as contas e **barra** o que passa dos limites de dinheiro;
+5. o que passa, a IA faz, com envio **simulado**. O resto vai para uma pessoa, já com a recomendação.
 
-Depois, um **agente de IA** pode investigar um pedido por vez. Ele consulta os dados, concorda ou não com a ação da regra e escreve a mensagem para o cliente ou a transportadora. Uma pessoa aprova o que envolve dinheiro.
+**Resultado principal.** A fila zera em **6 dias, em vez de 13**, com menos da metade das horas do time. No primeiro dia, a recuperação passa de R$ 2.371 para **R$ 15.054**.
 
-**Resultado principal.** Com as nossas premissas, tratar os 150 primeiros da nossa fila recupera cerca de **R$ 8.335**. Os 150 mais antigos recuperariam **R$ 2.397**. São R$ 5.938 a mais no mesmo dia, com o mesmo time.
-
-**Com o envio automático** ([seção 7](#com-o-envio-automático)), o primeiro dia passa de 150 para 643 tratativas (493 enviadas e 150 do time) e de R$ 8.335 para **R$ 14.002**.
-
-> Esse número é uma estimativa. Ele depende de valores que nós escolhemos (seção 5). Nos cenários testados, vai de R$ 2.224 a R$ 18.592, e a nossa fila ganha em todos.
+> Os valores em reais são estimativas e dependem de números que nós escolhemos (seção 5). Os dias e as horas dependem dos limites do que a IA pode fazer sozinha, que também são nossos.
 
 ## 2. Como funciona, do CSV à tela
 
 ```
-3 CSVs ─> pedidos.py ─> risco.py ─> decisao.py ─> fila.py ─> respostas.py ─> tela
-          limpa e       perda e     escolhe       ordena     monta o JSON
-          recalcula     opções      a ação        e compara
-          prazos
-                                                    │
-                               pedido escolhido ────┴─> laco.py ─> validacao.py
-                               pela pessoa              investiga  confere tudo
+3 CSVs ─> pedidos.py ─> risco.py ─> fila_da_ia.py ─> travas.py ─> respostas.py ─> tela
+          limpa e       perda e     aplica a         barra o que   monta o JSON
+          recalcula     valor de    decisão da IA    passa dos
+          prazos        cada ação        ▲           limites
+                                         │
+             rodada diária ──────────────┘
+             causas ─> política ─> plano do dia ─> análises, um a um
 ```
 
-- **Backend:** Python com FastAPI. Lê os dados e calcula tudo uma vez, na primeira chamada, e mantém em memória.
+- **Backend:** Python com FastAPI. Lê os dados, calcula e mantém em memória. **Não chama o modelo:** só lê o que a IA já gravou.
+- **IA:** `openai/gpt-oss-120b`, pelo Groq (grátis), e `claude-haiku-5-5` quando a cota do dia acaba. As chamadas passam pelo LangChain, na rodada diária ou em scripts.
 - **Frontend:** React, Vite e TypeScript. Só mostra: nenhuma conta de risco acontece no navegador.
-- **IA:** modelo `openai/gpt-oss-120b`, pelo Groq.
-- **Publicação prevista:** Vercel, com front e back no mesmo projeto.
+- **Publicação:** Vercel, com front e back no mesmo projeto. Os CSVs e o que a IA gravou ficam num Vercel Blob privado.
 
-A tela tem uma barra de navegação com seis seções:
+A tela tem dois perfis, que só mudam as abas:
 
-| Seção | Pergunta que responde |
-| --- | --- |
-| Visão geral | Como está o dia, em poucos números? |
-| Exceções | O que o time trata hoje e por quê? Ao abrir um pedido, aparecem a conta, as opções e o agente |
-| Em resolução | O que o sistema já enviou e espera resposta, e há quantos dias está atrasado? |
-| Decisões | Que ações foram escolhidas, por quem, e quais precisam de aprovação? |
-| Impacto | Quanto a nossa fila ganha, e o resultado se mantém se as premissas mudarem? |
-| Causas | De onde vêm as exceções, e o que exige mudar o processo? |
+| Perfil | Aba | Pergunta que responde |
+| --- | --- | --- |
+| Operador | Exceções em aberto | O que eu trato hoje, por quê, e o que a IA recomenda? |
+| Operador | Exceções tratadas | O que a IA já fez, e com que e-mail? |
+| Gestão | Briefing | Como está o dia, em poucas frases? |
+| Gestão | Política da IA | O que a IA decidiu para cada grupo, e quanto isso ganha da regra? |
+| Gestão | Resultados | Em quanto tempo a fila zera, e quanto se recupera? Traz também as premissas |
+| Gestão | Decisões | Quantos casos em cada ação? |
+| Gestão | Causas de exceção | De onde vêm os problemas, e o que mudar no processo? |
 
 ## 3. Preparo dos dados
 
@@ -75,7 +70,7 @@ Os dados tinham três armadilhas.
 
 O arquivo tem 2.042 linhas para 2.000 pedidos. Nas repetidas, só o `status` muda, e nada indica qual linha é a mais nova.
 
-**Decisão nossa:** vale o status mais avançado, nesta ordem: aberta, em análise, aguardando o cliente, aguardando a transportadora. O status não entra na conta de risco, só na tela e no que a IA lê.
+**Decisão nossa:** vale o status mais avançado, nesta ordem: aberta, em análise, aguardando o cliente, aguardando a transportadora. O status não entra na conta de risco, mas pesa em quem trata: um pedido em análise fica com a pessoa que já cuida dele, e quem espera resposta não recebe outra mensagem.
 
 ### Data prometida errada
 
@@ -91,7 +86,7 @@ O dia 1 é o primeiro dia útil depois do pedido. Sábado, domingo, 07/09 e 12/1
 
 ### Alarmes falsos
 
-Com a data certa, 147 dos 497 pedidos abertos como atraso (30%) não estão atrasados. Eles têm risco zero e ficam **fora da fila**: seriam encerrados em lote, sem gastar as 150 tratativas. Saem dos dois lados da comparação, para não nos favorecer.
+Com a data certa, 147 dos 497 pedidos abertos como atraso (30%) não estão atrasados. Eles têm risco zero e saem da fila quando a IA confirma, sem gastar as 150 tratativas. Saem dos dois lados da comparação, para não nos favorecer.
 
 ### Dias de atraso
 
@@ -141,7 +136,7 @@ valor em risco = 40% × margem do pedido
 
 ### 4.2 Valor recuperável
 
-É o número que ordena a fila.
+Compara as ações de um pedido e ordena os casos de mesmo esforço na fila.
 
 ```
 valor recuperável = eficácia da ação × valor em risco − custo da ação
@@ -149,7 +144,7 @@ valor recuperável = eficácia da ação × valor em risco − custo da ação
 
 **Eficácia** é a chance de a ação funcionar. O **custo** é pago sempre, mesmo quando ela falha, por isso o resultado pode ser negativo: tratar sairia mais caro do que deixar.
 
-| Ação | Eficácia (nossa) | Custo | Precisa de aprovação |
+| Ação | Eficácia (nossa) | Custo | Gasta dinheiro da empresa |
 | --- | --- | --- | --- |
 | Reenviar | 80% | 24% do valor afetado + frete | sim |
 | Refazer a personalização | 80% | 24% do valor afetado + frete | sim |
@@ -159,6 +154,8 @@ valor recuperável = eficácia da ação × valor em risco − custo da ação
 | Lembrar do pagamento | 30% | R$ 9 | não |
 | Cobrar a transportadora | 30% | zero | não |
 | Encerrar alarme falso | 0% | zero | não |
+
+"Não" quer dizer que o único gasto é o contato. As outras saem sozinhas só dentro dos limites da [seção 6](#6-a-decisão-e-a-fila). Quando a política manda enviar por outra transportadora, o custo passa a usar o frete dela.
 
 ### 4.3 Exemplo completo
 
@@ -172,7 +169,7 @@ Pedido inventado: R$ 200, frete de R$ 15, cliente comum com ticket médio de R$ 
 | Recompra | 28% × 50% × (200 × 76% − 15) = 14% × 137 | R$ 19,18 |
 | **Valor em risco** | | **R$ 145,98** |
 
-Comparando as ações:
+Comparando as ações. A seta marca a de maior valor, que é a que a regra escolheria:
 
 - Reenviar: 80% × 145,98 − 63 = **R$ 53,78** ← escolhida
 - Reembolsar: 80% × 145,98 − 200 = **−R$ 83,22**
@@ -198,25 +195,27 @@ O mesmo pedido e o mesmo cliente, com outros problemas:
 
 ## 5. Valores que nós inventamos
 
-O desafio deu parte dos números. O resto é estimativa nossa, **sem dado que comprove**. Tudo está em `backend/services/premissas.py` e aparece na aba Impacto, marcado como "nossa" ou "desafio".
+O desafio deu parte dos números. O resto é estimativa nossa, **sem dado que comprove**. As contas estão em `backend/services/premissas.py`, os limites de gasto em [regras-do-agente.md](../backend/agente/docs/regras-do-agente.md), e a aba Resultados mostra tudo.
 
 ### 5.1 Vieram do desafio
 
-Capacidade de 150 por dia, mercadoria a 24%, contato a R$ 9, tabela de cancelamento por atraso, recompra de 70% e 28%, corte de R$ 1.500, queda pela metade, regra de prazo e feriados.
+Capacidade de 150 por dia, 12 minutos por tratativa, mercadoria a 24%, contato a R$ 9, tabela de cancelamento por atraso, recompra de 70% e 28%, corte de R$ 1.500, queda pela metade, regra de prazo e feriados.
 
 ### 5.2 Números arbitrários que mudam o resultado
 
-A última coluna mostra o recuperável de hoje quando só aquele valor muda. A base é R$ 8.335.
+A última coluna mostra o recuperado hoje pelo agente mais o time quando só aquele valor muda. A base é R$ 15.324.
 
 | Valor | Padrão | Por que esse valor | Se mudar |
 | --- | --- | --- | --- |
-| Eficácia de reenviar, refazer e reembolsar | **80%** | Depende só da empresa, então deve funcionar quase sempre | 60% → R$ 4.215; 95% → R$ 11.424 |
-| Desistência sem tratativa, fora dos atrasos | **40%** | É a maior faixa da tabela de atraso. Sem ação, esses problemas não se resolvem | 20% → R$ 4.936; 60% → R$ 11.733 |
-| Recompras por cliente mantido | **1** | O desafio dá a chance, não o valor. Uma é a hipótese mais contida acima de zero | 0 → R$ 6.221; 2 → R$ 10.448 |
-| Eficácia de cobrar, avisar e lembrar | **30%** | Depende da reação de terceiros | 15% → R$ 8.097; 50% → R$ 8.651 |
-| Eficácia de confirmar o endereço | **50%** | Meio-termo: depende de o cliente responder | 30% → R$ 8.137; 70% → R$ 8.532 |
+| Eficácia de reenviar, refazer e reembolsar | **80%** | Depende só da empresa, então deve funcionar quase sempre | 60% → R$ 9.739; 95% → R$ 19.513 |
+| Desistência sem tratativa, fora dos atrasos | **40%** | É a maior faixa da tabela de atraso. Sem ação, esses problemas não se resolvem | 20% → R$ 9.472; 60% → R$ 21.176 |
+| Recompras por cliente mantido | **1** | O desafio dá a chance, não o valor. Uma é a hipótese mais contida acima de zero | 0 → R$ 11.240; 2 → R$ 19.408 |
+| Eficácia de cobrar, avisar e lembrar | **30%** | Depende da reação de terceiros | 15% → R$ 12.731; 50% → R$ 18.781 |
+| Eficácia de confirmar o endereço | **50%** | Meio-termo: depende de o cliente responder | 30% → R$ 14.198; 70% → R$ 16.450 |
 
-**As que mais pesam são os 80% e os 40%.** São as primeiras a validar com dados reais. Faz sentido: 134 dos 150 pedidos de hoje são reenvio ou refação, e 143 usam os 40%.
+**As que mais pesam são os 80% e os 40%.** São as primeiras a validar com dados reais.
+
+Os limites do que a IA faz sozinha também são nossos: R$ 60 por reenvio ou refação, R$ 30 por reembolso, R$ 150 de valor em risco e R$ 5.000 por dia. O teto do dia é o que mais segura a automação: 509 dos 862 casos que vão para o time param nele.
 
 ### 5.3 Hipóteses que não são um número
 
@@ -228,42 +227,46 @@ A última coluna mostra o recuperável de hoje quando só aquele valor muda. A b
 | Mais de 10 dias de atraso sem entrega é "provável extravio" | É a última faixa do desafio | Só libera a opção de reenviar |
 | Reembolso e reenvio não descontam mercadoria que voltou | Não se sabe o estado dela | Pode superestimar o custo em devoluções |
 | O tempo do time não é descontado | Toda tratativa leva os mesmos 12 minutos | Igual nos dois lados |
-| O valor não muda com a espera | Simplificação | Afeta a curva depois do primeiro dia |
+| A espera só pesa nos atrasos sem entrega | É onde a tabela do desafio muda com os dias | Subestima a perda nos outros problemas |
 | Cobrar a transportadora custa zero | O desafio não dá esse custo | Favorece essa ação |
-| A mensagem automática funciona tanto quanto a feita pelo time (30%, ou 50% no endereço) | É a mesma ação, sem dado que separe as duas | Pode superestimar o envio automático |
-| O envio automático não gasta tempo do time | A mensagem sai sem revisão | Ignora o tempo de ler as respostas |
+| A mensagem automática funciona tanto quanto a feita pelo time | É a mesma ação, sem dado que separe as duas | Pode superestimar o envio automático |
+| O envio automático não gasta tempo do time | A mensagem sai sem revisão | Ignora o tempo de conferir as respostas |
+| O problema registrado no pedido basta como prova | Os dados não dizem quem registrou nem se há foto | Um reenvio pode sair sem necessidade |
+| O cuidado certo evita a repetição do problema | Não há dado do que aconteceu depois de um reenvio | Favorece a política da IA no placar |
 
 ### 5.4 Números técnicos, também escolhidos por nós
 
-Não afetam a conta em reais.
+Não entram na conta em reais.
 
 | Valor | Onde | Para quê |
 | --- | --- | --- |
-| 25 investigações por dia | `investigacoes.py` | Proteger a cota grátis do Groq, já que o link é público |
-| 20 segundos entre investigações do mesmo IP | `investigacoes.py` | Evitar abuso |
-| 6 chamadas ao modelo por investigação | `agente/laco.py` | Impedir que o agente rode sem parar |
-| 55 segundos por investigação | `agente/laco.py` | Não deixar a tela esperando |
-| 1 correção permitida | `agente/laco.py` | No segundo erro, a investigação falha |
-| Temperatura 0,3, raciocínio médio, 2.500 tokens | `agente/cliente_groq.py` | Texto mais estável e resposta de tamanho limitado |
-| 60 segundos para reler o Blob | `repositories/investigacoes_json.py` | Dividir resultados entre servidores sem gastar a cota |
-| 900 caracteres no diagnóstico, 1.800 na mensagem | `agente/validacao.py` | Manter os textos curtos |
+| US$ 3 por execução no Claude | `services/premissas.py` | Limitar o gasto |
+| 10 chamadas na investigação das causas e 6 por tipo de problema na política | `agente/padroes.py` e `agente/politica.py` | Impedir que o agente rode sem parar |
+| 2 rodadas de consulta e 2 tentativas por análise | `agente/analise.py` | O mesmo, por pedido |
+| 2 cuidados por grupo, no máximo | `services/politica.py` | Cuidado dá trabalho a quem executa |
+| Plano do dia vale se recuperar 90% da ordem padrão | `services/premissas.py` | Deixar a IA pesar a espera do cliente sem perder muito dinheiro |
+| 30 vagas por dia para atrasos acima de 10 dias úteis | `services/premissas.py` | Não deixar os casos antigos e baratos para o fim. Custa R$ 299 no primeiro dia |
 
 ### 5.5 Os cenários
 
-Para saber se o resultado depende de sorte nas premissas, refazemos a conta com outras. A fila **não é remontada**: mantemos a ordem e as ações escolhidas com as premissas padrão e medimos o valor com as novas. Remontar nos daria vantagem. A pergunta certa é "e se tivermos errado a estimativa?".
+Para saber se o resultado depende de sorte nas premissas, refazemos a conta com outras. A fila **não é remontada**: mantemos a ordem e as ações escolhidas com as premissas padrão. A pergunta é "e se tivermos errado a estimativa?".
 
-| Cenário | Nossa fila | Ordem de chegada | Ganho |
+Recuperado no primeiro dia:
+
+| Cenário | Ordem de chegada, só o time | Ordem de chegada + automação | Agente + time |
 | --- | --- | --- | --- |
-| Padrão | R$ 8.335 | R$ 2.397 | R$ 5.938 |
-| Pessimista (eficácia de 60%, 30% e 15%, recompra sem valor) | R$ 2.224 | R$ 172 | R$ 2.052 |
-| Otimista (desistência de 60%, eficácia de 95%, 70% e 50%, duas recompras) | R$ 18.592 | R$ 6.421 | R$ 12.171 |
-| Menos desistências (20%) | R$ 4.936 | R$ 1.174 | R$ 3.762 |
-| Sem recompra | R$ 6.221 | R$ 1.703 | R$ 4.519 |
-| Mesma eficácia para tudo (50%) | R$ 2.471 | R$ 999 | R$ 1.473 |
+| Padrão | R$ 2.371 | R$ 13.005 | R$ 15.324 |
+| Pessimista (eficácia de 60%, 30% e 15%, recompra sem valor) | R$ 147 | R$ 2.361 | R$ 3.287 |
+| Otimista (desistência de 60%, eficácia de 95%, 70% e 50%, duas recompras) | R$ 6.395 | R$ 32.068 | R$ 37.141 |
+| Menos desistências (20%) | R$ 1.149 | R$ 8.444 | R$ 9.472 |
+| Sem recompra | R$ 1.677 | R$ 9.133 | R$ 11.240 |
+| Mesma eficácia para tudo (50%) | R$ 973 | R$ 9.805 | R$ 10.403 |
 
-**Como ler:** o valor exato é incerto, mas a conclusão de que a nossa ordem é melhor se mantém nos seis.
+**Como ler:** o valor exato é incerto, mas a nossa solução ganha nos seis. A maior parte do ganho vem da automação, e a ordem da fila soma o resto.
 
-## 6. A escolha da ação e a fila
+**Por que aqui o padrão é R$ 15.324, e na corrida (seção 7) é R$ 15.054?** A corrida conta também quem já esperava resposta e as mensagens que não compensam. Aqui, eles ficam de fora.
+
+## 6. A decisão e a fila
 
 ### Ações possíveis por problema
 
@@ -279,32 +282,34 @@ Para saber se o resultado depende de sorte nas premissas, refazemos a conta com 
 | Endereço divergente | Confirmar o endereço |
 | Pagamento pendente | Lembrar do pagamento |
 
-A **regra** fica com a de maior valor recuperável. Em vários casos só existe uma, e aí não há escolha de fato.
+O código calcula as opções. **A IA escolhe entre elas e não cria outras.** Em vários casos só existe uma, e aí a decisão dela é o cuidado, quem trata e o texto.
 
-### Ordem da fila
+### Quem decide
 
-Do maior para o menor valor recuperável. Nos empates, valem o maior risco, a exceção mais antiga e o número do pedido.
+1. **A política do grupo.** Um grupo junta os casos com o mesmo problema, a mesma situação e a mesma causa. São 37 grupos, e a política cobre os 2.000 pedidos.
+2. **A análise do pedido,** quando existe, vale mais que a política. Em 21/12/2026, 84 pedidos eram decididos por ela.
+3. **As travas do código** dizem se a decisão sai sozinha ou se vai para uma pessoa.
 
-**Por que valor recuperável, e não valor em risco?** O recurso escasso são as 150 tratativas, e todas levam o mesmo tempo. Um pedido pode ter muito risco e pouca chance de ser salvo. O que importa é quanto cada tratativa devolve.
+Um caso sem decisão da IA fica parado. **A regra não entra no lugar dela:** a ação de maior valor recuperável, que antes decidia, hoje só serve de comparação.
 
-### Envio automático
+### O que sai sozinho
 
-É uma **regra no código com textos prontos**, não é a IA. Nenhum e-mail sai de verdade.
+O que passa nas travas. As principais, com todas em [regras-do-agente.md](../backend/agente/docs/regras-do-agente.md):
 
-Entram as quatro ações que não dependem de aprovação, quando o valor recuperável é maior que zero:
+- valor em risco até R$ 150;
+- reenvio ou refação até R$ 60, reembolso até R$ 30 e R$ 5.000 por dia no total;
+- pedido que ninguém está analisando;
+- confiança média ou alta, e texto aprovado na conferência.
 
-| Ação | Para quem | Vai para uma pessoa se o status já é |
-| --- | --- | --- |
-| Cobrar a transportadora | transportadora | aguardando a transportadora |
-| Confirmar o endereço | cliente | aguardando o cliente |
-| Avisar o cliente | cliente | aguardando o cliente |
-| Lembrar do pagamento | cliente | aguardando o cliente |
+Quem já esperava resposta não recebe outra mensagem: o agente só acompanha. Lembrete de pagamento e aviso de atraso já entregue que custam mais do que salvam ficam só registrados.
 
-Quem vai para uma pessoa já está esperando resposta, e repetir a mensagem não resolve. Reenviar, refazer e reembolsar continuam com o time.
+### A ordem da lista do time
 
-A posição na fila não muda. A lista do time passa a ser os 150 primeiros entre os pedidos que não saíram no envio.
+1. **Até 30 vagas para os maiores atrasos** sem entrega, acima de 10 dias úteis, mesmo com pouco a recuperar.
+2. **O plano do dia da IA.** Ela divide as outras vagas entre os tipos de problema, na ordem que escolher, com o motivo de cada parte.
+3. **O resto:** os casos simples primeiro e, entre eles, os que mais recuperam.
 
-Na tela "Em resolução" não aparece valor em reais. O atraso, em dias úteis, tem uma cor por faixa: verde (1 a 2), amarelo (3 a 5), vermelho (6 a 10) e roxo (mais de 10). São as faixas da tabela de cancelamento do desafio.
+**Por que valor recuperável, e não valor em risco?** O recurso escasso são as 150 tratativas, e todas levam o mesmo tempo. Um pedido pode ter muito risco e pouca chance de ser salvo.
 
 ## 7. Resultados
 
@@ -316,216 +321,186 @@ Na tela "Em resolução" não aparece valor em reais. O atraso, em dias úteis, 
 | Alarmes falsos | 147 |
 | Pedidos na fila | 1.853, ou 12,4 dias de trabalho |
 | Valor em risco | R$ 103.801 |
-| Valor recuperável | R$ 28.227 (27% do risco) |
 
 De onde vem o risco: cancelamento (R$ 56.447), reenvio (R$ 21.823), recompra (R$ 15.337) e atendimento (R$ 10.194).
 
-### Os 150 de hoje
+### Até zerar a fila
 
-| Critério de ordem | Recupera |
+Os dois lados usam as mesmas ações. O que muda é a ordem, a automação e o tempo.
+
+| | Ordem de chegada | Agente de IA + time |
+| --- | --- | --- |
+| Dias para zerar | 13 | 6 |
+| Horas do time | 371 | 172 |
+| Espera média de um caso | 5,7 dias | 1,1 dia |
+| Atrasos longos tratados no primeiro dia, de 515 | 91 | 377 |
+| Clientes de alto valor atendidos no primeiro dia, de 113 | 9 | 94 |
+| Chance média de cancelar quando o caso é tratado | 36,4% | 33,5% |
+| Custo da IA | zero | US$ 0,21 |
+
+| Recuperado até o dia | Ordem de chegada | Agente de IA + time |
+| --- | --- | --- |
+| 1 | R$ 2.371 | R$ 15.054 |
+| 2 | R$ 5.097 | R$ 18.708 |
+| 3 | R$ 7.564 | R$ 20.860 |
+| 6 | R$ 14.279 | R$ 27.835 |
+| 13 | R$ 26.306 | R$ 27.835 |
+| Perdido pela espera | R$ 1.610 | R$ 81 |
+
+**O ganho está no tempo.** O total muda pouco, porque no fim os dois lados tratam a fila inteira. O salto do primeiro dia não se repete: nele sai de uma vez tudo o que estava acumulado.
+
+### O que a IA fez com os 2.000 pedidos
+
+| Desfecho | Casos |
 | --- | --- |
-| Nossa fila | **R$ 8.335** |
-| Maior valor pago primeiro | R$ 6.439 |
-| Ordem de chegada | R$ 2.397 |
+| E-mail ou reembolso (envio simulado) | 624 |
+| Só registro: a mensagem custaria mais do que salva | 256 |
+| Alarme falso encerrado | 147 |
+| Já esperava resposta: o agente acompanha | 111 |
+| **Sem precisar de uma pessoa** | **1.138** |
+| **Para o time, com a recomendação da IA** | **862** |
 
-- A regra simples de tratar primeiro os pedidos mais caros já chega perto. Sobre ela, o ganho é de R$ 1.896 (29%), e é justo dizer isso.
-- As ações de hoje custam R$ 9.113, já descontados dos R$ 8.335. A empresa gasta para evitar uma perda maior.
-- 134 dos 150 precisam de aprovação, porque são reenvios ou refações.
-- Só 13 pedidos aparecem nas duas listas de 150.
+Por que os 862 vão para o time, pela primeira trava de cada caso: teto do dia (509), pedido em análise (156), lote bloqueado (70), valor em risco alto (53), custo acima do limite (42) e outros motivos (32).
 
-### Ao longo dos dias
+### A IA contra a regra
 
-| Dias | Nossa fila | Ordem de chegada |
-| --- | --- | --- |
-| 1 | R$ 8.335 | R$ 2.397 |
-| 3 | R$ 17.062 | R$ 7.605 |
-| 5 | R$ 22.833 | R$ 12.243 |
-| 10 | R$ 29.750 | R$ 22.907 |
-| 13 | R$ 28.227 | R$ 28.227 |
+O valor recuperado se a fila inteira fosse tratada de uma vez, conforme a chance de o mesmo problema se repetir num reenvio:
 
-As duas terminam iguais, porque no fim todos os pedidos foram tratados. O ganho está em recuperar **antes**.
-
-A nossa curva **cai no fim** porque 290 pedidos têm valor negativo. Tratá-los custa R$ 1.581 a mais do que salva. São 179 avisos ao cliente, 104 lembretes de pagamento e 7 confirmações de endereço. Pela conta, seria melhor não tratá-los ou usar um canal mais barato que R$ 9.
-
-### Com o envio automático
-
-| Ordem | Sem envio | Com envio |
-| --- | --- | --- |
-| Ordem de chegada | R$ 2.397 | R$ 8.808 |
-| Nossa fila | R$ 8.335 | **R$ 14.002** |
-
-**Atenção: os R$ 14.002 são do primeiro dia.** Nele saem de uma vez todas as mensagens acumuladas na fila, e esse salto não se repete. Nos dias seguintes, só saem sozinhas as de exceções novas, que os dados não permitem prever.
-
-| Acumulado até o dia | Nossa fila sem envio | Nossa fila com envio | Diferença |
+| Chance de repetir | Só a regra | Regra com cuidados escritos à mão | Política da IA |
 | --- | --- | --- | --- |
-| 1 | R$ 8.335 | R$ 14.002 | R$ 5.667 |
-| 3 | R$ 17.062 | R$ 22.304 | R$ 5.242 |
-| 5 | R$ 22.833 | R$ 27.314 | R$ 4.481 |
-| 8 | R$ 28.178 | R$ 29.427 | R$ 1.248 |
-| 13 | R$ 28.227 | R$ 28.227 | zero |
+| 0% | R$ 28.227 | R$ 28.227 | R$ 27.994 |
+| 10% | R$ 25.809 | R$ 26.739 | R$ 27.994 |
+| 30% | R$ 20.974 | R$ 23.764 | R$ 27.994 |
+| 50% | R$ 16.138 | R$ 20.788 | R$ 27.994 |
 
-O envio **antecipa** a recuperação. Sem contar o que se perde com a espera, ele não aumenta o total da fila.
-
-- **Sem envio** são 150 tratativas no dia. **Com envio** são 643: 493 automáticas (R$ 5.875) e 150 do time (R$ 8.126).
-- Saem 268 cobranças, 102 pedidos de endereço, 93 avisos e 30 lembretes. Outros 104 ficam para uma pessoa.
-- No primeiro dia, o tempo de pessoa dividido por todas as tratativas cai de 12 para 2,8 minutos. O time trabalha as mesmas horas, e cada tratativa feita por uma pessoa continua levando 12.
-- O que sobra para o time cai de 12,4 para 9,1 dias de trabalho.
-- A lista do time passa a ter 144 pedidos que precisam de aprovação (antes, 134).
-
-Nos seis cenários, sempre em um dia:
-
-| Cenário | Chegada sem | Chegada com | Nossa sem | Nossa com |
-| --- | --- | --- | --- | --- |
-| Padrão | R$ 2.397 | R$ 8.808 | R$ 8.335 | R$ 14.002 |
-| Pessimista | R$ 172 | R$ 1.691 | R$ 2.224 | R$ 3.469 |
-| Otimista | R$ 6.421 | R$ 22.813 | R$ 18.592 | R$ 33.858 |
-| Menos desistências | R$ 1.174 | R$ 5.650 | R$ 4.936 | R$ 8.656 |
-| Sem recompra | R$ 1.703 | R$ 6.443 | R$ 6.221 | R$ 10.400 |
-| Mesma eficácia para tudo | R$ 999 | R$ 9.764 | R$ 2.471 | R$ 11.063 |
-
-**Na curva dos dias,** a linha com envio fica abaixo da linha sem envio nos dias 9 a 12. Com os envios, o time chega antes aos pedidos de valor negativo do fim da fila. As duas terminam em R$ 28.227.
-
-**A regra de quem vai para uma pessoa pesa muito no resultado:**
-
-| Quem vai para uma pessoa | Envios | Recuperável no dia |
-| --- | --- | --- |
-| Só quem já espera o destinatário (**a atual**) | 493 | R$ 14.002 |
-| Também os atrasos acima de 10 dias (provável extravio) | 384 | R$ 12.228 |
-| Também os anteriores e os que estão em análise | 278 | R$ 11.102 |
+- A política passa a regra quando o problema se repete em 1% dos casos, e a regra com cuidados, em 1,6%.
+- Ela escolhe outra ação em 73 casos e põe um cuidado em 522.
+- **Se nada se repete, ela recupera um pouco menos,** porque o cuidado custa. E uma regra com os mesmos cuidados empataria: o mérito da IA é achá-los sozinha.
+- Os dados não dizem quanto um problema se repete. Por isso a tabela mostra várias chances.
 
 ## 8. Causas
 
-As causas são **padrões que encontramos olhando os dados** e escrevemos à mão no código. Não há algoritmo que as descubra sozinho.
+O agente cruza os dados e aponta as 5 maiores causas. O código confere cada uma, recusa o que não se concentra e soma o valor em risco.
 
-| Causa de processo | Casos do tipo | Em risco | O que fazer |
+| Causa | Problema | Casos do tipo | Em risco |
 | --- | --- | --- | --- |
-| Avarias com a Carga Norte | 98 de 186 (53%) | R$ 10.374 | Rever manuseio e embalagem |
-| Itens faltantes no CD2, à noite | 210 de 278 (76%) | R$ 10.327 | Conferir antes de fechar a caixa |
-| Atrasos da Rota Express no Nordeste | 317 de 519 (61%) | R$ 8.683 | Cobrar o contrato e dividir a região |
-| Falhas na impressora IMP-02 | 77 de 130 (59%) | R$ 7.584 | Fazer manutenção |
-| Vazamentos do APC-1067, lote L2607-B | 74 de 111 (67%) | R$ 4.118 | Bloquear o lote |
-| Rupturas da Kokeshi | 59 de 121 (49%) | R$ 2.377 | Conferir o estoque |
-| Data prometida em dias corridos | 147 de 497 (30%) | zero | Corrigir o sistema |
+| Transportadora Carga Norte | Avaria no transporte | 98 de 186 (53%) | R$ 10.374 |
+| CD2, turno da noite | Item faltante | 210 de 278 (76%) | R$ 10.327 |
+| Rota Express no Nordeste | Atraso na entrega | 216 de 350 (62%) | R$ 4.279 |
+| Impressora IMP-02 | Falha de personalização | 77 de 130 (59%) | R$ 7.584 |
+| Lote L2607-B | Vazamento de produto | 77 de 111 (69%) | R$ 4.283 |
 
-- **Mudança de processo:** 982 pedidos, R$ 43.463 em risco.
-- **Caso a caso:** 1.018 pedidos, R$ 60.338. Inclui 510 que são de um tipo com causa conhecida, mas fora do padrão.
+- **As cinco causas:** 678 pedidos, R$ 36.847 em risco. São as que pedem mudança de processo.
+- **O resto da fila:** 1.322 pedidos, R$ 66.954.
 
-Cada pedido entra em uma causa só, para a soma não passar do total.
+Cada pedido entra em uma causa só, para a soma não passar do total. A causa forma os grupos da política: é por isso que o reenvio de uma avaria da Carga Norte sai por outra transportadora.
 
 **Cuidado:** isso é concentração, não taxa de falha. Os dados só trazem pedidos com problema. Se a IMP-02 imprime mais da metade de tudo, ter 59% das falhas seria normal. Para afirmar que ela é pior, falta o total produzido por máquina.
 
-A causa também gera um **alerta** na tela. Ao refazer uma peça, por exemplo, ele avisa para usar outra impressora.
+Existe também uma lista de causas escrita à mão, em `services/causas.py`. Ela não aparece na tela nem vai para a IA que escreve a política. Serve de gabarito no placar e gera um alerta na análise individual.
 
 ## 9. O agente de IA
 
 ### O que ele faz
 
-A pessoa abre um pedido e clica em "Investigar com IA". O agente:
+| Trabalho | Quando | O que recebe | O que entrega |
+| --- | --- | --- | --- |
+| Investigar as causas | Quando os dados mudam | Totais de qualquer cruzamento que pedir | Até 5 causas, com hipótese, ação e responsável |
+| Escrever a política | Depois das causas | Totais de cada grupo e simulações | Ação, cuidados, quem trata, motivo e e-mail de cada grupo |
+| Montar o plano do dia | Todo dia | Totais por tipo de problema | Vagas de cada frente, na ordem, com o motivo |
+| Analisar um pedido | Todo dia, na lista de hoje, até a cota | Os fatos do pedido e, se pedir, a rota, os casos parecidos e a causa | Diagnóstico, ação, confiança, esforço e e-mail |
+| Ler respostas | Uma vez por resposta do catálogo | O texto recebido (simulado) | O que a resposta diz e o próximo passo |
+| Redigir o briefing | Quando o script é rodado | Totais | O destaque da gestão e o do operador |
 
-1. recebe o número do pedido e os fatos já conferidos (entrega, prazo e atraso);
-2. escolhe o que consultar, podendo consultar mais de uma vez;
-3. registra decisão, diagnóstico, evidências, justificativa, confiança e mensagem pronta;
-4. tem a resposta conferida pelo código. Se houver erro, recebe a lista de problemas e corrige uma vez.
-
-| Consulta | O que traz |
-| --- | --- |
-| Pedido | Datas, status, produto e origem |
-| Cliente | Histórico e outras exceções abertas |
-| Transportadora | Prazo, frete, problemas na rota e alternativas |
-| Casos parecidos | Quantos existem e onde se repetem |
-| Causa | Padrão provável e cuidado a tomar |
-| Opções | Ações possíveis, com custo e valor |
-
-Pedido e opções são obrigatórias. A causa também é, antes de reenviar ou refazer, para não repetir o erro.
-
-### O que ele acrescenta à regra
-
-A regra só olha reais. O agente pesa o que a conta ignora: status, tempo em aberto, outras exceções do cliente e chance de repetir o erro. Pode discordar da regra, e então a tela mostra as duas opções lado a lado.
+Ele pode passar um caso para uma pessoa por conta própria. O que acontece depois da primeira mensagem está em [agente-acompanhamento.md](agente-acompanhamento.md).
 
 ### O que ele não pode fazer
 
-- **Inventar ações.** Só escolhe entre as já calculadas para o pedido.
-- **Definir valores.** Custo e valor recuperável saem sempre do código.
-- **Mudar a fila.** A posição e os números do resumo e do impacto continuam os da regra.
-- **Enviar ou executar algo.** Ele deixa a mensagem pronta para uma pessoa revisar.
+- **Inventar ações.** Só escolhe entre as calculadas para o pedido.
+- **Definir valores.** Custo, risco e valor recuperável saem sempre do código.
+- **Passar de um limite.** As travas vêm depois da decisão dele.
+- **Mandar um e-mail de verdade.** Todo envio é simulado.
 
 ### O que o código confere
 
 - Valores, datas e números citados existem no que foi consultado.
 - O texto não contradiz os fatos, como dizer "não chegou" de um pedido entregue.
 - A mensagem vai para o destinatário certo e cita o número do pedido.
-- Não há link, telefone, nome inventado nem lacuna como `[nome]`.
+- Não há link, telefone, nome inventado nem lacuna sem preencher.
 - Ao cliente, não há promessa de prazo nem informação interna, como lote, impressora ou margem.
-- Se a ação depende de aprovação, a mensagem não antecipa a solução. Só diz que está em análise.
+- O e-mail da política é conferido em todos os pedidos do grupo antes de valer.
+- Se a IA registra uma escolha pior do que outra que ela mesma testou, é avisada uma vez. Se insistir, vale a dela.
 
-Essa conferência usa padrões de texto. Pega os erros comuns, não todos, e por isso uma pessoa revisa.
+Essa conferência usa padrões de texto. Pega os erros comuns, não todos. Resposta reprovada ganha uma segunda chance; na segunda falha, o caso segue a política ou vai para uma pessoa.
 
-### Resultados guardados
+### Quando a IA falha
 
-Cada investigação é salva, e abrir o pedido de novo não gasta cota. Ela deixa de valer se mudar a conta do pedido ou a versão do agente (`VERSAO`, hoje 5).
+O site não depende dela na hora: mostra o que já foi gravado. Se a rodada parar no meio, valem as causas, a política e as análises anteriores. Uma análise deixa de valer quando mudam os fatos do pedido ou a versão das instruções.
 
-Se a IA falhar ou a cota acabar, a tela avisa e a recomendação da regra continua valendo.
+### Quanto custa
 
-### Vantagem do AI-first sobre a fila inicial
-
-A fila inicial só ordena as exceções: cada uma ainda espera uma pessoa, a 150 por dia, e o fim da fila leva 12,4 dias úteis. A IA não tem esse teto. Ela analisa a fila inteira em horas, e a pessoa fica só com o que as travas barram. No Claude Haiku, um teste com 3 casos custou cerca de US$ 0,001 por caso, perto de US$ 2 para os 2.000. Analisar não é resolver: o envio é simulado e o que foi barrado ainda depende do time.
+A política dos 2.000 pedidos custou US$ 0,05 no Haiku. Com as análises individuais guardadas, são US$ 0,21. Uma análise individual gasta cerca de 9.000 tokens, e por isso a fila inteira não passa caso a caso.
 
 ## 10. Decisões de projeto
 
 | Decisão | Por quê | O que se perde |
 | --- | --- | --- |
-| Mensagens sem aprovação enviadas por regra, com texto pronto | Não dependem de aprovação nem da cota da IA | O texto não se adapta ao caso, e um erro chega ao cliente |
+| A IA decide por grupo, e não só por pedido | Cobre a fila inteira por centavos e com uma decisão coerente para casos iguais | Um detalhe do pedido só pesa na análise individual |
+| Sem decisão da IA, o caso espera | A regra não disfarça uma falha da IA | Se a política faltar, a fila para |
+| O código calcula, a IA decide | Modelos de linguagem erram contas | A IA não corrige uma conta ruim |
+| Limites de dinheiro no código, num arquivo de texto | Quem cuida da operação pode ler e mudar | Um caso bom pode parar num limite |
 | Envio simulado | O link é público e sem login | Não prova que a mensagem chega |
-| Regra para todos, IA sob demanda | A regra é imediata, grátis e explicável. Investigar 2.000 pedidos não cabe na cota | A maioria dos pedidos só tem a visão da regra |
-| O código calcula, a IA interpreta | Modelos de linguagem erram contas | A IA não corrige uma conta ruim |
-| Fila por valor recuperável | O limite é o número de tratativas | Pedidos pequenos esperam mais |
-| Alarmes falsos fora da fila | Não exigem trabalho individual | Supõe que dá para encerrar em lote |
-| Aprovação para reenviar, refazer e reembolsar | São as ações que gastam dinheiro | Uma etapa a mais |
+| O site não chama o modelo | Abrir a página não gasta nada nem depende de um serviço de fora | A decisão é da última rodada, não do instante |
+| Groq primeiro, Claude depois | O Groq é grátis; o Claude assume quando a cota do dia acaba | Dois modelos podem decidir de jeitos diferentes |
 | Aprovação só no navegador | O link é público e sem login | Não é compartilhada e não executa nada |
 | Sem texto livre para a IA | Evita abuso e instruções maliciosas | Não dá para conversar com o agente |
-| Groq com chamada HTTP direta | Grátis, com poucas dependências. O modelo muda por variável de ambiente | Os limites do plano grátis |
 | CSV em memória, sem banco | São 2.000 linhas que não mudam | Não serve para dados ao vivo |
 | Dados fora do Git, em Vercel Blob privado | O desafio proíbe compartilhar, e o repositório é público | Um passo a mais para publicar |
-| `customer_id` fora da API | O link é aberto a qualquer um | Nada relevante |
-| Filtros e aba na URL | Permite mandar o link de uma visão | Nada relevante |
+| Código do cliente e total de compras fora da API | O link é aberto a qualquer um | Nada relevante |
 | Premissas e cenários na tela | Quem avalia pode questionar | Expõe as incertezas, de propósito |
 
-A API está descrita em [api.md](api.md). O backend tem 227 testes, e todos passam. O front não tem testes automáticos.
+A API está descrita em [api.md](api.md). O backend tem 645 testes. O front não tem testes automáticos.
 
 ## 11. Limitações e pontos fracos
 
 Em ordem de importância, com o que responder se alguém perguntar.
 
-1. **A eficácia é chute.** Nada nos dados diz se uma tratativa funciona. *Resposta:* a ordem ganha nos seis cenários, e o próximo passo seria medir a eficácia real com o time.
-2. **O ganho mede só a ordem.** A comparação supõe as nossas ações nos dois lados e troca apenas a ordem. Não sabemos que ações o time escolhe hoje, então não dá para medir esse efeito.
-3. **Os 40% vêm de outro contexto.** A faixa é de atraso acima de 10 dias, e a aplicamos a avaria, extravio e outros.
-4. **O valor não piora com a espera.** Um atraso de 2 dias vira 5, e a chance de cancelamento sobe de 4% para 10%. A fila não antecipa isso. Na prática, deveria ser recalculada todo dia.
-5. **A fila não olha a idade do pedido.** Casos de valor baixo podem nunca ser tratados. Um prazo máximo de espera resolveria.
-6. **O total recuperável inclui ações que dão prejuízo.** Sem os 290 negativos, seria R$ 29.808, e não R$ 28.227.
-7. **As causas são fixas no código.** Um lote com defeito novo não aparece sozinho.
-8. **A confiança da IA é declarada por ela mesma.** Não é uma medida de acerto.
-9. **Investigações que falham também gastam a cota diária,** porque o uso é contado antes da chamada.
-10. **Com vários servidores no Vercel,** o limite por IP vale em cada um separadamente, e duas gravações simultâneas no Blob podem perder uma investigação.
-
-11. **O envio automático supõe que ninguém precisa ler as respostas.** É a premissa mais frágil dos R$ 14.002, ainda mais com o cliente respondendo sobre endereço e pagamento. *Resposta:* é um teto, e o próximo passo seria medir o tempo de acompanhar cada resposta.
+1. **A eficácia é estimativa nossa.** Nada nos dados diz se uma tratativa funciona. *Resposta:* o agente ganha nos seis cenários, e o próximo passo seria medir a eficácia real com o time.
+2. **O ganho da IA sobre a regra depende de os problemas se repetirem.** *Resposta:* basta 1% de repetição, e o placar mostra também o caso em que ela perde.
+3. **Os envios e as respostas são simulados.** O projeto mostra a decisão e o texto, não o efeito no cliente.
+4. **O envio automático supõe que ninguém precisa conferir as respostas.** *Resposta:* é um teto, e o próximo passo seria medir esse tempo.
+5. **O teto de R$ 5.000 por dia limita a automação.** A maior parte dos casos que vão para o time para nele. *Resposta:* é uma escolha de segurança, num arquivo que a operação pode mudar.
+6. **Os 40% vêm de outro contexto.** A faixa é de atraso acima de 10 dias, e a aplicamos a avaria, extravio e outros.
+7. **Só pela ordem, a lista do dia não é a que mais recupera.** Sem automação, os 150 da nossa lista recuperam R$ 6.364, e tratar os pedidos mais caros primeiro recuperaria R$ 6.431. *Resposta:* a lista troca um pouco de dinheiro por quem espera há mais tempo e por casos simples.
+8. **A IA não aprende com o resultado.** Não há dado real do que aconteceu depois de cada ação.
+9. **O agente cobra a transportadora pedido a pedido.** Uma cobrança só, com todos os pedidos parados, seria melhor.
+10. **A confiança da IA é declarada por ela mesma.** Não é uma medida de acerto.
+11. **A análise individual recebe alertas escritos à mão.** Ela não é tão independente quanto a política, que só vê o que a IA descobriu.
+12. **O "hoje" é fixo em 30/09/2026.** A simulação anda 10 dias, mas não entram exceções novas.
 
 ## 12. Onde mexer
 
 | Para mudar | Arquivo |
 | --- | --- |
+| Limites do que o agente faz sozinho | `backend/agente/docs/regras-do-agente.md`, na tabela Limites |
 | Premissas e cenários | `backend/services/premissas.py` |
 | Fórmulas e ações possíveis | `backend/services/risco.py` |
 | Prazos, feriados e data de "hoje" | `backend/services/prazos.py` |
 | Leitura e limpeza dos dados | `backend/repositories/armazenamento.py` e `backend/services/pedidos.py` |
-| Escolha da ação e quais exigem aprovação | `backend/services/decisao.py` |
-| Ordem da fila e comparações | `backend/services/fila.py` |
-| Envio automático: quem sai sozinho e o texto | `backend/services/envio_automatico.py` |
-| Causas e alertas | `backend/services/causas.py` |
-| Instruções do agente (suba a `VERSAO`) e limites | `backend/agente/instrucoes.py` e `backend/agente/laco.py` |
-| O que o agente pode consultar | `backend/agente/consultas.py` |
-| Conferência das respostas da IA | `backend/agente/validacao.py` e `backend/agente/fatos.py` |
-| Cota, gravação e reuso das investigações | `backend/services/investigacoes.py` e `backend/repositories/investigacoes_json.py` |
+| Investigação das causas | `backend/agente/padroes.py` e `backend/services/padroes.py` |
+| Política: instruções, grupos e cuidados | `backend/agente/politica.py` e `backend/services/politica.py` |
+| Placar da IA contra a regra | `backend/services/placar.py` |
+| Análise de um pedido | `backend/agente/analise.py` e `backend/services/analises.py` |
+| Travas | `backend/services/travas.py` |
+| Fila do site e plano do dia | `backend/services/fila_da_ia.py`, `fila.py` e `plano.py` |
+| Corrida até zerar | `backend/services/corrida.py` |
+| Acompanhamento e respostas simuladas | `backend/services/casos.py` e `backend/services/simulacao.py` |
+| Conferência dos textos da IA | `backend/agente/validacao.py` e `backend/agente/fatos.py` |
+| Modelos e provedores | `backend/agente/provedores.py` e `backend/agente/roteador.py` |
+| Rodada diária | `backend/scripts/rodada.py` e `.github/workflows/rodada.yml` |
 | Abas da tela | `frontend/src/abas/` |
+
+Cada arquivo de instruções em `backend/agente/` tem uma `VERSAO`. Suba ao mudar as instruções: o que foi gravado com a anterior deixa de valer e precisa ser refeito antes de publicar.
 
 Ao mudar uma premissa, os números das seções 4, 5, 7 e 8 deste documento ficam desatualizados. A tela se atualiza quando o backend reinicia.
 
@@ -538,6 +513,9 @@ Ao mudar uma premissa, os números das seções 4, 5, 7 e 8 deste documento fica
 | Valor em risco | Perda esperada se ninguém agir |
 | Valor recuperável | Parte da perda que a ação evita, já sem o custo dela |
 | Eficácia | Chance de a ação funcionar |
+| Política | O que a IA decidiu para cada grupo de casos |
+| Trava | Limite do código que manda um caso para uma pessoa |
+| Cuidado | O que fazer diferente num reenvio para o erro não se repetir |
 | Alarme falso | Pedido aberto como atraso, mas no prazo |
 | CMV | Custo da mercadoria: 24% do valor |
 | Margem | O que sobra da venda sem mercadoria e frete |

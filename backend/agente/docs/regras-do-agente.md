@@ -167,38 +167,32 @@ O cuidado não passa por cima das travas: vazamento do lote bloqueado, por exemp
 
 ## Números medidos
 
-**Estes números são da regra sozinha, antes da política.** Os de agora estão no site, nas abas Resultados e Política da IA.
+Com a política e as análises da IA, em 21/12/2026, sobre os 2.000 pedidos do desafio. Os números mudam um pouco a cada dia: os de agora estão no site, na aba Resultados.
 
-Contas sobre os pedidos do desafio, na situação de 30/09/2026. São os casos que precisam de uma pessoa logo de saída. O que volta depois das respostas está mais abaixo, e é simulação.
+| | Casos |
+| --- | --- |
+| Não precisam de uma pessoa | 1.138 |
+| Vão para o time, com a recomendação da IA | 862 |
+| Dias de trabalho do time | 6, contra 13 sem o agente |
+| Reenvios, refações e reembolsos feitos sem aprovação | 116 |
+| Gasto sem aprovação | R$ 4.999, no limite do teto do dia |
 
-| | Antes | Com as regras |
-| --- | --- | --- |
-| Casos que precisam de uma pessoa | 1.256 | 559 |
-| Dias de trabalho do time | 8,4 | 3,7 |
-| Reenvios e refações feitos sem aprovação | 0 | 412 |
-| Gasto sem aprovação | R$ 0 | R$ 14.252, em 3 dias pelo teto |
-| Valor recuperável desses 412 | | R$ 9.303 |
+Por que os 862 vão para o time, pela primeira trava de cada caso:
 
-Os 412 não são dinheiro a mais: o time também os recuperaria, só que mais tarde. O ganho é chegar antes a eles e aos 559 que sobram.
+| Trava | Casos |
+| --- | --- |
+| O teto do dia não comporta a ação | 509 |
+| Uma pessoa já cuida do pedido | 156 |
+| Lote bloqueado | 70 |
+| Valor em risco acima do limite | 53 |
+| Reenvio ou refação acima do limite | 42 |
+| Atraso longo com pouco a recuperar | 22 |
+| A IA preferiu passar | 5 |
+| Reembolso acima do limite | 3 |
+| Custa mais do que recupera | 2 |
 
-Além dos 559, 112 casos já esperavam resposta em 30/09. O agente os acompanha, e eles não ocupam vaga do time. O valor deles (R$ 1.322) não entra na conta do dia com automação.
+**O teto do dia é o que mais segura a automação.** Aumentá-lo libera mais casos, e mais gasto sai sem ninguém ver.
 
-Um dia de trabalho, em valor recuperável:
-
-| Ordem | Sem automação | Com automação |
-| --- | --- | --- |
-| Nossa fila | R$ 7.771 | R$ 17.114 |
-| Ordem de chegada | R$ 2.397 | R$ 13.682 |
-
-Na simulação das respostas, com a IA decidindo o próximo passo, 406 dos 626 casos acompanhados terminam encerrados, 53 esperam uma aprovação de gasto, 165 vão para uma pessoa e 2 ainda esperam a entrega. 33 reenvios saem sozinhos, de cargas que a transportadora deu como extraviadas. Essas respostas são inventadas: os números só mostram as regras funcionando.
+Na simulação das respostas, 406 dos 619 casos acompanhados terminam encerrados, 53 esperam uma aprovação de gasto e 160 vão para uma pessoa. 34 reenvios saem sozinhos, de cargas que a transportadora deu como extraviadas. Essas respostas são inventadas: os números só mostram as regras funcionando.
 
 **O risco:** um reenvio errado sai sem ninguém ver. E a chance de cada ação funcionar (80% no reenvio) é uma estimativa sem dado real que a comprove.
-
-### Outros limites para o reenvio
-
-| Limite por reenvio | Feitos sem aprovação | Gasto |
-| --- | --- | --- |
-| R$ 40 | 282 | R$ 8.024 |
-| **R$ 60** | **412** | **R$ 14.252** |
-| R$ 80 | 444 | R$ 16.421 |
-| R$ 100 | 455 | R$ 17.382 |

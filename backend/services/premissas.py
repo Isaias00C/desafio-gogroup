@@ -372,7 +372,7 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
         ),
         _item(
             "travas_da_ia", "Análise da IA: o que também vai para uma pessoa",
-            "Confiança baixa, ação diferente da regra, resposta reprovada duas vezes ou menção a Procon, "
+            "Confiança baixa, caso que a IA preferiu passar, resposta reprovada duas vezes ou menção a Procon, "
             "Reclame Aqui ou advogado", "nossa",
             "Quando a IA não tem certeza ou o código não aceita o que ela escreveu, ninguém executa sem olhar.",
         ),
