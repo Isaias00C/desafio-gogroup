@@ -92,9 +92,9 @@ function OutrasExcecoes({ caso }: { caso: DetalheCaso }) {
   const { cliente, outras_excecoes: outras } = caso
   return (
     <section aria-labelledby="caso-titulo-outras">
-      <h3 id="caso-titulo-outras">Outras exceções do cliente {cliente.customer_id}</h3>
+      <h3 id="caso-titulo-outras">Outras exceções deste cliente</h3>
       <p className="descricao">
-        {plural(cliente.n_pedidos, 'pedido', 'pedidos')} · {dinheiro(cliente.receita_acumulada)} em compras
+        {plural(cliente.n_pedidos, 'pedido', 'pedidos')} no total
         {cliente.alto_valor && ' · cliente de alto valor'}
       </p>
       {outras.length === 0 ? (

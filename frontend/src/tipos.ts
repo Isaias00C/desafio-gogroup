@@ -258,9 +258,7 @@ export type DetalheCaso = {
     entregue: boolean
   }
   cliente: {
-    customer_id: string
     n_pedidos: number
-    receita_acumulada: number
     alto_valor: boolean
     receita_alto_valor: number
     /** Contando esta. */

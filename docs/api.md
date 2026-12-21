@@ -7,7 +7,7 @@ Regras gerais:
 - Tudo em JSON, com valores em reais como número (`1234.56`) e datas como `AAAA-MM-DD`. Quem formata é o front.
 - "Hoje" é sempre 30/09/2026, a data de referência dos dados.
 - Os códigos (`reenviar`, `atraso_entrega`) vão sem acento. Os textos para a tela vão nos campos `rotulo`, `motivo` e `descricao`.
-- Nenhuma resposta traz `customer_id`, porque o link final é público. A única exceção é o detalhe de um caso, `GET /api/pendencias/{order_id}` (sétima etapa).
+- Nenhuma resposta traz `customer_id` nem o total de compras do cliente, porque o link final é público.
 - Erros seguem o padrão do FastAPI: `{"detail": "..."}`. Sem os arquivos de dados, a API responde 503 com uma mensagem clara.
 
 ## Conceitos
@@ -146,7 +146,7 @@ Os mesmos campos de um item da lista, mais os abaixo. Pedido inexistente: 404.
   "turno": "manhã",
   "maquina": "IMP-00",
   "lote": "L0000-X",
-  "cliente": { "n_pedidos": 2, "receita_acumulada": 0.0, "alto_valor": false },
+  "cliente": { "n_pedidos": 2, "alto_valor": false },
   "composicao_risco": [
     { "codigo": "cancelamento", "rotulo": "Cancelamento e reembolso", "valor": 0.0 },
     { "codigo": "reenvio", "rotulo": "Reenvio", "valor": 0.0 },
@@ -838,7 +838,7 @@ Ganha, com `fonte: "nossa"`: `limite_por_acao`, `teto_por_dia`, `lote_bloqueado`
 
 O que o operador vê ao clicar numa linha de `/api/pendencias`: o caso, as contas, por que ficou com uma pessoa e o que o agente sugere. O formato é o mesmo para `aprovar` e `assumir`; só o rodapé da tela muda (aprovar ou recusar x assumir).
 
-Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, transportadora, UF, datas e `customer_id`), porque o operador precisa deles para decidir. As demais continuam como na quinta etapa. Só abre pedido que está na lista de hoje (`tratar_hoje`, o mesmo conjunto de `/api/pendencias`); qualquer outro responde `404` com `{"detail": "Esse pedido não está na lista de hoje."}`.
+Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, transportadora, UF, datas, número de pedidos do cliente e se ele é de alto valor), porque o operador precisa deles para decidir. As demais continuam como na quinta etapa. Só abre pedido que está na lista de hoje (`tratar_hoje`, o mesmo conjunto de `/api/pendencias`); qualquer outro responde `404` com `{"detail": "Esse pedido não está na lista de hoje."}`.
 
 ```json
 {
@@ -857,7 +857,7 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
     "data_prometida": "2026-09-08", "dias_atraso": 15, "entregue": false
   },
   "cliente": {
-    "customer_id": "C1", "n_pedidos": 4, "receita_acumulada": 900.0,
+    "n_pedidos": 4,
     "alto_valor": false, "receita_alto_valor": 1500.0, "excecoes_abertas": 2
   },
   "probabilidades": {
@@ -901,7 +901,7 @@ Esta é a **única rota que traz dado de pedido e de cliente** (produto, valor, 
 | `tipo`, `acao`, `acao_rotulo`, `posicao`, `reserva_atraso`, `outra_impressora` | Os mesmos de `/api/pendencias`. `acao` é sempre a da regra, a que a lista mostra; `posicao` é o lugar na nossa fila |
 | `excecao.dias_atraso` | Dias úteis de atraso contra a data prometida correta (`data_prometida`), até a entrega ou até 30/09/2026 |
 | `excecao.entregue` | `true` se o pedido já chegou: a perda possível e a ação mudam |
-| `cliente.alto_valor` | `receita_acumulada` acima de `receita_alto_valor` (R$ 1.500). Exatamente R$ 1.500 não é alto valor |
+| `cliente.alto_valor` | O total de compras do cliente (que não vem na resposta) acima de `receita_alto_valor` (R$ 1.500). Exatamente R$ 1.500 não é alto valor |
 | `cliente.excecoes_abertas` | Exceções abertas do cliente, contando esta e sem os alarmes falsos |
 | `probabilidades.cancelar` | Chance de o cliente cancelar. Em atraso sem entrega, vem da tabela por dias úteis (`cancelar_origem: "tabela_de_atraso"`); em atraso já entregue é 0 (`"entregue"`); nos outros tipos, que a tabela não cobre, é a premissa `chance_desistencia` (`"premissa"`) |
 | `probabilidades.recompra` | Chance de recompra: 70% para alto valor, 28% para os demais |

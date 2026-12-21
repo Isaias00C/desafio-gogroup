@@ -120,10 +120,8 @@ def test_formato_de_um_caso_de_aprovar(fila):
         "dias_atraso": 0,
         "entregue": False,
     }
-    assert corpo["cliente"] == {
-        "customer_id": "K",
+    assert corpo["cliente"] == {  # sem customer_id nem total de compras: o link é público
         "n_pedidos": 4,
-        "receita_acumulada": 2000.0,
         "alto_valor": True,
         "receita_alto_valor": 1500.0,
         "excecoes_abertas": 3,

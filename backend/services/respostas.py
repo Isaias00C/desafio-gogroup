@@ -351,11 +351,10 @@ def _dados_da_excecao(e: Excecao) -> dict:
 
 
 def _dados_do_cliente(e: Excecao, fila: Sequence[Excecao]) -> dict:
+    """Sem o código do cliente nem o total de compras: o link é público e sem login."""
     cliente = e.pedido.cliente
     return {
-        "customer_id": e.pedido.customer_id,
         "n_pedidos": cliente.n_pedidos,
-        "receita_acumulada": cliente.receita_acumulada,
         "alto_valor": alto_valor(cliente),
         "receita_alto_valor": RECEITA_ALTO_VALOR,
         "excecoes_abertas": 1 + len(_outras_do_mesmo_cliente(e, fila)),
