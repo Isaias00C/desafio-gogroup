@@ -10,6 +10,7 @@ from utils.formato import reais
 # tokens (entrada, saída). Modelo fora da lista conta caro, para o teto de gasto não furar.
 PRECOS_POR_MILHAO = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00)}
 PRECO_DE_MODELO_DESCONHECIDO = (15.00, 75.00)
+TETOS_COMPARADOS = (5_000.0, 10_000.0, 20_000.0)  # na aba Resultados, em R$ por dia
 TETO_ANTHROPIC_USD = 3.00  # por execução de um script; ANTHROPIC_TETO_USD troca
 # Plano grátis do Groq. A aplicação conta o que usou no dia e para antes de ele recusar.
 COTA_DO_GROQ = {"chamadas_por_dia": 1000, "tokens_por_dia": 200_000, "tokens_por_minuto": 8000}
@@ -347,8 +348,8 @@ def _das_regras(regras: Regras) -> list[dict[str, str]]:
         ),
         _item(
             "teto_por_dia", "Automático: teto por dia", reais(regras.teto_por_dia), "nossa",
-            "Primeiro o que mais recupera; o que não cabe fica com o agente para o dia seguinte. Os reenvios "
-            "do acompanhamento contam no mesmo teto.",
+            "Primeiro o que mais recupera; o que não cabe vai para o time. O dia é o dos dados, 30/09/2026. É um valor "
+            "alto, para limpar uma fila acumulada: a aba Resultados compara com limites menores.",
         ),
         _item(
             "lote_bloqueado", "Vazamento que não é reenviado sozinho", lotes, "nossa",

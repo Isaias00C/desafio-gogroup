@@ -524,6 +524,23 @@ export type Corrida = {
   >)[]
 }
 
+/** `GET /api/limites`: o mesmo dia com outros limites de gasto sem aprovação, do menor para o maior. */
+export type Limites = {
+  limites: {
+    teto_por_dia: number
+    /** O que está em uso no site. */
+    atual: boolean
+    /** Inclui os alarmes falsos encerrados. */
+    resolvidos: number
+    do_time: number
+    dias: number
+    horas_time: number
+    recuperado_dia1: number
+    /** O que sai sem aprovação. */
+    gasto: number
+  }[]
+}
+
 /** Uma das maiores causas que o agente apontou. As contagens são do código; os três textos, da IA. */
 export type Causa = {
   codigo: string

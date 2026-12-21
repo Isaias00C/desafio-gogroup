@@ -12,23 +12,35 @@ A fila inteira, tratada por ordem de chegada ou pelo agente de IA mais o time. M
 
 | | Ordem de chegada | Agente de IA + time |
 | --- | --- | --- |
-| Dias para zerar a fila | 13 | 6 |
-| Horas do time | 371 | 172 |
-| Espera média de um caso | 5,7 dias | 1,1 dia |
-| Atrasos longos tratados no primeiro dia, de 515 | 91 | 377 |
-| Recuperado no primeiro dia | R$ 2.371 | R$ 15.054 |
-| Recuperado no total | R$ 26.306 | R$ 27.835 |
-| Perdido por causa da espera | R$ 1.610 | R$ 81 |
+| Dias para zerar a fila | 13 | 3 |
+| Horas do time | 371 | 77 |
+| Espera média de um caso | 5,7 dias | 0,2 dia |
+| Atrasos longos tratados no primeiro dia, de 515 | 91 | 484 |
+| Recuperado no primeiro dia | R$ 2.371 | R$ 23.782 |
+| Recuperado no total | R$ 26.306 | R$ 27.916 |
+| Perdido por causa da espera | R$ 1.610 | R$ 0 |
 | Custo da IA na fila inteira | zero | US$ 0,21 |
 
-- **A IA decidiu os 2.000 pedidos.** 1.138 não precisam de uma pessoa: 624 têm e-mail ou reembolso, 256 só ficam registrados, porque a mensagem custaria mais do que salva, 147 são alarmes falsos e 111 já esperavam resposta. Os outros 862 vão para o time, com a recomendação da IA.
+- **A IA decidiu os 2.000 pedidos.** 1.613 não precisam de uma pessoa: 1.099 têm e-mail ou reembolso, 256 só ficam registrados, porque a mensagem custaria mais do que salva, 147 são alarmes falsos e 111 já esperavam resposta. Os outros 387 vão para o time, com a recomendação da IA.
 - **O ganho é o tempo.** O total recuperado muda pouco, porque no fim os dois lados tratam a fila inteira.
 - **Os valores em reais são estimativas,** com premissas nossas que aparecem na tela. A maior é a chance de cada ação funcionar.
-- **Os números mudam um pouco a cada dia,** com a rodada da IA e o limite diário de gasto. Os de agora estão na aba Resultados.
+- **Os números mudam um pouco quando a IA roda de novo.** Os de agora estão na aba Resultados.
+
+### Quanto a IA pode gastar sozinha
+
+É o que mais muda o resultado. As decisões da IA são as mesmas nas três linhas: muda só a soma de reenvios, refações e reembolsos que pode sair sem aprovação. O que não cabe espera o time.
+
+| Limite por dia | A IA resolve | Vão para o time | Dias para zerar | Horas do time | Recuperado no primeiro dia |
+| --- | --- | --- | --- | --- | --- |
+| R$ 5.000 | 1.132 | 868 | 6 | 174 | R$ 15.197 |
+| R$ 10.000 | 1.257 | 743 | 5 | 149 | R$ 18.207 |
+| **R$ 20.000 (em uso)** | **1.613** | **387** | **3** | **77** | **R$ 23.782** |
+
+Usamos R$ 20.000 porque há uma fila acumulada para limpar. O dinheiro das ações é o mesmo nos três casos: muda quem aprova. Em troca, um erro da IA custa mais. O limite fica num arquivo de texto que a operação pode mudar.
 
 ## Quem decide
 
-A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos da lista de hoje, até a cota do dia. Em 21/12/2026, a política decidia 1.916 pedidos e a análise individual, 84. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
+A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos da lista de hoje. Em 21/12/2026, a política decidia 1.916 pedidos e a análise individual, 84. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
 
 | Se o mesmo problema se repete em | Só a regra | Regra com cuidados escritos à mão | Política da IA |
 | --- | --- | --- | --- |
@@ -48,7 +60,7 @@ São 2.000 pedidos na fila e capacidade para 150 tratativas por dia, ou seja, ma
 ## O que a solução faz
 
 1. **Investiga.** O agente cruza os dados (impressora, turno, transportadora, lote) e aponta as 5 maiores causas das exceções. O código confere as contagens e soma o valor em risco.
-2. **Decide.** A IA escreve a política de cada grupo de casos e, até a cota do dia, analisa um a um os da lista de hoje.
+2. **Decide.** A IA escreve a política de cada grupo de casos e analisa um a um os da lista de hoje.
 3. **Executa.** O que passa nas travas sai com o e-mail escrito pela IA (envio simulado). Depois, ela lê as respostas, também simuladas, e escolhe o próximo passo.
 4. **Organiza o dia do time.** Monta a lista dos 150 casos de hoje, com vagas reservadas para os atrasos longos e o plano do dia do agente. Uma pessoa aprova o que passa dos limites.
 5. **Mostra o resultado.** Compara com a ordem de chegada em dinheiro, dias, horas do time e espera.
@@ -106,7 +118,7 @@ uv run python -m scripts.gerar_leituras                # lê cada resposta simul
 uv run python -m scripts.testar_reembolso              # tenta enganar a IA com frases inventadas; só imprime
 ```
 
-O produto é "IA primeiro": a IA decide todos os pedidos, pela política ou um a um, e o código barra o que vai para uma pessoa (valor em risco acima de R$ 150, reembolso acima de R$ 30, reenvio acima de R$ 60, teto de R$ 5.000 por dia, confiança baixa e outras, em [regras-do-agente.md](backend/agente/docs/regras-do-agente.md)). O que passa, a IA fez, com envio simulado; o que a IA ainda não decidiu aguarda e não sai sozinho. O `analisar_pedidos` grava `dados/analises.json`, que vale mais que a política na fila do site, e `dados/relatorio_analises.md`, para conferir o acerto à mão. Sem `--hoje`, analisa uma amostra variada em vez da lista de hoje. Com `--medir`, só estima o tamanho, sem chamar o modelo. Com `--refazer-reprovadas`, analisa de novo os casos em que a conferência recusou as respostas. Com `--provedor anthropic --rotulo haiku`, roda a mesma amostra no Claude, em arquivos separados, para comparar.
+O produto é "IA primeiro": a IA decide todos os pedidos, pela política ou um a um, e o código barra o que vai para uma pessoa (valor em risco acima de R$ 150, reembolso acima de R$ 30, reenvio acima de R$ 60, teto de R$ 20.000 por dia, confiança baixa e outras, em [regras-do-agente.md](backend/agente/docs/regras-do-agente.md)). O que passa, a IA fez, com envio simulado; o que a IA ainda não decidiu aguarda e não sai sozinho. O `analisar_pedidos` grava `dados/analises.json`, que vale mais que a política na fila do site, e `dados/relatorio_analises.md`, para conferir o acerto à mão. Sem `--hoje`, analisa uma amostra variada em vez da lista de hoje. Com `--medir`, só estima o tamanho, sem chamar o modelo. Com `--refazer-reprovadas`, analisa de novo os casos em que a conferência recusou as respostas. Com `--provedor anthropic --rotulo haiku`, roda a mesma amostra no Claude, em arquivos separados, para comparar.
 
 Cada um pula o que já foi feito e espera o limite por minuto. A priorização, os cálculos, as travas e o acompanhamento são código comum.
 
@@ -114,16 +126,16 @@ Para rodar os scripts, copie `backend/.env.example` para `backend/.env` e preenc
 
 ### Rodada diária
 
-Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`: a IA investiga as causas, escreve a política (se os dados mudaram), monta o plano do dia e analisa um a um os casos da lista de hoje, até a cota; o código aplica as travas, registra o envio simulado do que passou e grava tudo no Vercel Blob, de onde o site publicado lê. Localmente, `uv run python -m scripts.rodada` faz o mesmo na pasta `dados/`.
+Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`: a IA investiga as causas, escreve a política (se os dados mudaram), monta o plano do dia e analisa um a um os casos da lista de hoje; o código aplica as travas, registra o envio simulado do que passou e grava tudo no Vercel Blob, de onde o site publicado lê. Localmente, `uv run python -m scripts.rodada` faz o mesmo na pasta `dados/`.
 
 Para funcionar no site publicado:
 
-1. Nos segredos do repositório (Settings, Secrets and variables, Actions), crie `GROQ_API_KEY`, `ANTHROPIC_API_KEY` (opcional: assume quando a cota do Groq acaba, até US$ 3 por execução) e `BLOB_READ_WRITE_TOKEN` (o token do mesmo Blob onde estão os CSVs).
+1. Nos segredos do repositório (Settings, Secrets and variables, Actions), crie `ANTHROPIC_API_KEY` (a rodada usa só o Claude Haiku, até US$ 3 por execução) e `BLOB_READ_WRITE_TOKEN` (o token do mesmo Blob onde estão os CSVs).
 2. Deixe o código na `main`: o GitHub só agenda o que está no branch padrão.
 3. Para aproveitar o que a IA já fez localmente, envie `politica.json`, `padroes.json`, `plano.json` e `analises.json`, da pasta `dados/`, ao Blob, com esses nomes, antes da primeira rodada. Sem a política, o site mostra os casos como "aguardando".
-4. Espere o horário ou dispare em Actions, "Rodada da IA", "Run workflow".
+4. Espere o horário ou dispare em Actions, "Rodada da IA", "Run workflow". Ali dá para escolher quantos casos a IA analisa um a um (500, por exemplo): depois da lista de hoje, ela segue pelos que vão para o time e pelo resto da fila.
 
-A cota do Groq é da conta: rodar os scripts na máquina com a mesma chave gasta a da rodada. O GitHub pode atrasar o horário e desliga o agendamento de repositório público parado por 60 dias.
+O GitHub pode atrasar o horário e desliga o agendamento de repositório público parado por 60 dias.
 
 ### Limites
 
@@ -151,8 +163,8 @@ Por isso a fila inteira não passa caso a caso: a política decide todos, e a an
 
 | Modelo | US$ por milhão de tokens (entrada / saída) | Uso |
 | --- | --- | --- |
-| Groq, plano grátis | zero | vem primeiro, até a cota do dia |
-| Claude Haiku 5.5 | 0,10 / 0,50 | entra quando a cota do Groq acaba; escreveu a política atual |
+| Groq, plano grátis | zero | vem primeiro nos scripts rodados na máquina, até a cota do dia |
+| Claude Haiku 5.5 | 0,10 / 0,50 | faz a rodada diária e entra quando a cota do Groq acaba; escreveu a política atual |
 
 Preços consultados em 17/12/2026, no [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) e no [Claude](https://platform.claude.com/docs/en/about-claude/pricing).
 

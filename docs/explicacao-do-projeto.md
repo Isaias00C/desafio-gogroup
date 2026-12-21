@@ -2,7 +2,7 @@
 
 O que o projeto faz, por que foi feito assim, de onde vem cada número e o que ainda é frágil.
 
-Os resultados foram medidos em **21/12/2026**, sobre os dados do desafio. Eles mudam um pouco a cada dia, com a rodada da IA e o limite diário de gasto: os de agora estão no [site](https://desafio-gogroup-nine.vercel.app). Os exemplos de conta usam pedidos inventados.
+Os resultados foram medidos em **21/12/2026**, sobre os dados do desafio. Eles mudam um pouco quando a IA roda de novo: os de agora estão no [site](https://desafio-gogroup-nine.vercel.app). Os exemplos de conta usam pedidos inventados.
 
 1. [O projeto em um minuto](#1-o-projeto-em-um-minuto)
 2. [Como funciona, do CSV à tela](#2-como-funciona-do-csv-à-tela)
@@ -25,11 +25,11 @@ Os resultados foram medidos em **21/12/2026**, sobre os dados do desafio. Eles m
 
 1. a IA **investiga** os dados e aponta as maiores causas;
 2. escreve a **política da operação**: para cada grupo de casos, o que fazer, com que cuidado, quem trata e o e-mail;
-3. **analisa um a um** os casos da lista de hoje, até a cota do dia;
+3. **analisa um a um** os casos da lista de hoje;
 4. o código aplica a política a cada pedido, faz as contas e **barra** o que passa dos limites de dinheiro;
 5. o que passa, a IA faz, com envio **simulado**. O resto vai para uma pessoa, já com a recomendação.
 
-**Resultado principal.** A fila zera em **6 dias, em vez de 13**, com menos da metade das horas do time. No primeiro dia, a recuperação passa de R$ 2.371 para **R$ 15.054**.
+**Resultado principal.** A fila zera em **3 dias, em vez de 13**, com um quinto das horas do time. No primeiro dia, a recuperação passa de R$ 2.371 para **R$ 23.782**.
 
 > Os valores em reais são estimativas e dependem de números que nós escolhemos (seção 5). Os dias e as horas dependem dos limites do que a IA pode fazer sozinha, que também são nossos.
 
@@ -46,7 +46,7 @@ Os resultados foram medidos em **21/12/2026**, sobre os dados do desafio. Eles m
 ```
 
 - **Backend:** Python com FastAPI. Lê os dados, calcula e mantém em memória. **Não chama o modelo:** só lê o que a IA já gravou.
-- **IA:** `openai/gpt-oss-120b`, pelo Groq (grátis), e `claude-haiku-5-5` quando a cota do dia acaba. As chamadas passam pelo LangChain, na rodada diária ou em scripts.
+- **IA:** `claude-haiku-5-5` na rodada diária. Nos scripts rodados na máquina, `openai/gpt-oss-120b`, pelo Groq (grátis), e o Haiku quando a cota do dia acaba. As chamadas passam pelo LangChain.
 - **Frontend:** React, Vite e TypeScript. Só mostra: nenhuma conta de risco acontece no navegador.
 - **Publicação:** Vercel, com front e back no mesmo projeto. Os CSVs e o que a IA gravou ficam num Vercel Blob privado.
 
@@ -203,19 +203,19 @@ Capacidade de 150 por dia, 12 minutos por tratativa, mercadoria a 24%, contato a
 
 ### 5.2 Números arbitrários que mudam o resultado
 
-A última coluna mostra o recuperado hoje pelo agente mais o time quando só aquele valor muda. A base é R$ 15.324.
+A última coluna mostra o recuperado hoje pelo agente mais o time quando só aquele valor muda. A base é R$ 24.051.
 
 | Valor | Padrão | Por que esse valor | Se mudar |
 | --- | --- | --- | --- |
-| Eficácia de reenviar, refazer e reembolsar | **80%** | Depende só da empresa, então deve funcionar quase sempre | 60% → R$ 9.739; 95% → R$ 19.513 |
-| Desistência sem tratativa, fora dos atrasos | **40%** | É a maior faixa da tabela de atraso. Sem ação, esses problemas não se resolvem | 20% → R$ 9.472; 60% → R$ 21.176 |
-| Recompras por cliente mantido | **1** | O desafio dá a chance, não o valor. Uma é a hipótese mais contida acima de zero | 0 → R$ 11.240; 2 → R$ 19.408 |
-| Eficácia de cobrar, avisar e lembrar | **30%** | Depende da reação de terceiros | 15% → R$ 12.731; 50% → R$ 18.781 |
-| Eficácia de confirmar o endereço | **50%** | Meio-termo: depende de o cliente responder | 30% → R$ 14.198; 70% → R$ 16.450 |
+| Eficácia de reenviar, refazer e reembolsar | **80%** | Depende só da empresa, então deve funcionar quase sempre | 60% → R$ 12.446; 95% → R$ 32.755 |
+| Desistência sem tratativa, fora dos atrasos | **40%** | É a maior faixa da tabela de atraso. Sem ação, esses problemas não se resolvem | 20% → R$ 15.608; 60% → R$ 32.495 |
+| Recompras por cliente mantido | **1** | O desafio dá a chance, não o valor. Uma é a hipótese mais contida acima de zero | 0 → R$ 16.867; 2 → R$ 31.235 |
+| Eficácia de cobrar, avisar e lembrar | **30%** | Depende da reação de terceiros | 15% → R$ 21.437; 50% → R$ 27.538 |
+| Eficácia de confirmar o endereço | **50%** | Meio-termo: depende de o cliente responder | 30% → R$ 22.925; 70% → R$ 25.177 |
 
 **As que mais pesam são os 80% e os 40%.** São as primeiras a validar com dados reais.
 
-Os limites do que a IA faz sozinha também são nossos: R$ 60 por reenvio ou refação, R$ 30 por reembolso, R$ 150 de valor em risco e R$ 5.000 por dia. O teto do dia é o que mais segura a automação: 509 dos 862 casos que vão para o time param nele.
+Os limites do que a IA faz sozinha também são nossos: R$ 60 por reenvio ou refação, R$ 30 por reembolso, R$ 150 de valor em risco e R$ 20.000 por dia. O teto do dia é o que mais muda o resultado, e a seção 7 compara três valores. O dia é o dos dados, 30/09/2026: o teto não recomeça com o calendário.
 
 ### 5.3 Hipóteses que não são um número
 
@@ -245,7 +245,7 @@ Não entram na conta em reais.
 | 2 rodadas de consulta e 2 tentativas por análise | `agente/analise.py` | O mesmo, por pedido |
 | 2 cuidados por grupo, no máximo | `services/politica.py` | Cuidado dá trabalho a quem executa |
 | Plano do dia vale se recuperar 90% da ordem padrão | `services/premissas.py` | Deixar a IA pesar a espera do cliente sem perder muito dinheiro |
-| 30 vagas por dia para atrasos acima de 10 dias úteis | `services/premissas.py` | Não deixar os casos antigos e baratos para o fim. Custa R$ 299 no primeiro dia |
+| 30 vagas por dia para atrasos acima de 10 dias úteis | `services/premissas.py` | Não deixar os casos antigos e baratos para o fim. Custa R$ 76 no primeiro dia |
 
 ### 5.5 Os cenários
 
@@ -255,16 +255,16 @@ Recuperado no primeiro dia:
 
 | Cenário | Ordem de chegada, só o time | Ordem de chegada + automação | Agente + time |
 | --- | --- | --- | --- |
-| Padrão | R$ 2.371 | R$ 13.005 | R$ 15.324 |
-| Pessimista (eficácia de 60%, 30% e 15%, recompra sem valor) | R$ 147 | R$ 2.361 | R$ 3.287 |
-| Otimista (desistência de 60%, eficácia de 95%, 70% e 50%, duas recompras) | R$ 6.395 | R$ 32.068 | R$ 37.141 |
-| Menos desistências (20%) | R$ 1.149 | R$ 8.444 | R$ 9.472 |
-| Sem recompra | R$ 1.677 | R$ 9.133 | R$ 11.240 |
-| Mesma eficácia para tudo (50%) | R$ 973 | R$ 9.805 | R$ 10.403 |
+| Padrão | R$ 2.371 | R$ 21.742 | R$ 24.051 |
+| Pessimista (eficácia de 60%, 30% e 15%, recompra sem valor) | R$ 147 | R$ 2.674 | R$ 3.648 |
+| Otimista (desistência de 60%, eficácia de 95%, 70% e 50%, duas recompras) | R$ 6.395 | R$ 52.257 | R$ 57.183 |
+| Menos desistências (20%) | R$ 1.149 | R$ 14.531 | R$ 15.608 |
+| Sem recompra | R$ 1.677 | R$ 14.752 | R$ 16.867 |
+| Mesma eficácia para tudo (50%) | R$ 973 | R$ 9.500 | R$ 10.130 |
 
 **Como ler:** o valor exato é incerto, mas a nossa solução ganha nos seis. A maior parte do ganho vem da automação, e a ordem da fila soma o resto.
 
-**Por que aqui o padrão é R$ 15.324, e na corrida (seção 7) é R$ 15.054?** A corrida conta também quem já esperava resposta e as mensagens que não compensam. Aqui, eles ficam de fora.
+**Por que aqui o padrão é R$ 24.051, e na corrida (seção 7) é R$ 23.782?** A corrida conta também quem já esperava resposta e as mensagens que não compensam. Aqui, eles ficam de fora.
 
 ## 6. A decisão e a fila
 
@@ -297,7 +297,7 @@ Um caso sem decisão da IA fica parado. **A regra não entra no lugar dela:** a 
 O que passa nas travas. As principais, com todas em [regras-do-agente.md](../backend/agente/docs/regras-do-agente.md):
 
 - valor em risco até R$ 150;
-- reenvio ou refação até R$ 60, reembolso até R$ 30 e R$ 5.000 por dia no total;
+- reenvio ou refação até R$ 60, reembolso até R$ 30 e R$ 20.000 por dia no total;
 - pedido que ninguém está analisando;
 - confiança média ou alta, e texto aprovado na conferência.
 
@@ -330,22 +330,22 @@ Os dois lados usam as mesmas ações. O que muda é a ordem, a automação e o t
 
 | | Ordem de chegada | Agente de IA + time |
 | --- | --- | --- |
-| Dias para zerar | 13 | 6 |
-| Horas do time | 371 | 172 |
-| Espera média de um caso | 5,7 dias | 1,1 dia |
-| Atrasos longos tratados no primeiro dia, de 515 | 91 | 377 |
-| Clientes de alto valor atendidos no primeiro dia, de 113 | 9 | 94 |
+| Dias para zerar | 13 | 3 |
+| Horas do time | 371 | 77 |
+| Espera média de um caso | 5,7 dias | 0,2 dia |
+| Atrasos longos tratados no primeiro dia, de 515 | 91 | 484 |
+| Clientes de alto valor atendidos no primeiro dia, de 113 | 9 | 106 |
 | Chance média de cancelar quando o caso é tratado | 36,4% | 33,5% |
 | Custo da IA | zero | US$ 0,21 |
 
 | Recuperado até o dia | Ordem de chegada | Agente de IA + time |
 | --- | --- | --- |
-| 1 | R$ 2.371 | R$ 15.054 |
-| 2 | R$ 5.097 | R$ 18.708 |
-| 3 | R$ 7.564 | R$ 20.860 |
-| 6 | R$ 14.279 | R$ 27.835 |
-| 13 | R$ 26.306 | R$ 27.835 |
-| Perdido pela espera | R$ 1.610 | R$ 81 |
+| 1 | R$ 2.371 | R$ 23.782 |
+| 2 | R$ 5.097 | R$ 27.231 |
+| 3 | R$ 7.564 | R$ 27.916 |
+| 6 | R$ 14.279 | R$ 27.916 |
+| 13 | R$ 26.306 | R$ 27.916 |
+| Perdido pela espera | R$ 1.610 | R$ 0 |
 
 **O ganho está no tempo.** O total muda pouco, porque no fim os dois lados tratam a fila inteira. O salto do primeiro dia não se repete: nele sai de uma vez tudo o que estava acumulado.
 
@@ -353,14 +353,28 @@ Os dois lados usam as mesmas ações. O que muda é a ordem, a automação e o t
 
 | Desfecho | Casos |
 | --- | --- |
-| E-mail ou reembolso (envio simulado) | 624 |
+| E-mail ou reembolso (envio simulado) | 1.099 |
 | Só registro: a mensagem custaria mais do que salva | 256 |
 | Alarme falso encerrado | 147 |
 | Já esperava resposta: o agente acompanha | 111 |
-| **Sem precisar de uma pessoa** | **1.138** |
-| **Para o time, com a recomendação da IA** | **862** |
+| **Sem precisar de uma pessoa** | **1.613** |
+| **Para o time, com a recomendação da IA** | **387** |
 
-Por que os 862 vão para o time, pela primeira trava de cada caso: teto do dia (509), pedido em análise (156), lote bloqueado (70), valor em risco alto (53), custo acima do limite (42) e outros motivos (32).
+Por que os 387 vão para o time, pela primeira trava de cada caso: pedido em análise (156), lote bloqueado (70), valor em risco alto (53), custo acima do limite (42), teto do dia (34) e outros motivos (32).
+
+### Quanto a IA pode gastar sozinha
+
+As decisões são as mesmas em todas as linhas. Muda só a soma do que sai sem aprovação:
+
+| Limite por dia | A IA resolve | Vão para o time | Dias para zerar | Horas do time | Recuperado no primeiro dia |
+| --- | --- | --- | --- | --- | --- |
+| R$ 5.000 | 1.132 | 868 | 6 | 174 | R$ 15.197 |
+| R$ 10.000 | 1.257 | 743 | 5 | 149 | R$ 18.207 |
+| **R$ 20.000 (em uso)** | **1.613** | **387** | **3** | **77** | **R$ 23.782** |
+
+- **É o que mais muda os dias e as horas.** Com R$ 5.000, a maior parte da lista do time são casos que a IA já decidiu e que só esperam uma aprovação.
+- **O gasto das ações é o mesmo.** Tratar a fila inteira custa R$ 41.024 com qualquer limite: muda quem aprova.
+- **O preço é o risco.** Com R$ 20.000, um erro repetido da IA custa mais antes de alguém ver. As outras travas continuam.
 
 ### A IA contra a regra
 
@@ -408,7 +422,7 @@ Existe também uma lista de causas escrita à mão, em `services/causas.py`. Ela
 | Investigar as causas | Quando os dados mudam | Totais de qualquer cruzamento que pedir | Até 5 causas, com hipótese, ação e responsável |
 | Escrever a política | Depois das causas | Totais de cada grupo e simulações | Ação, cuidados, quem trata, motivo e e-mail de cada grupo |
 | Montar o plano do dia | Todo dia | Totais por tipo de problema | Vagas de cada frente, na ordem, com o motivo |
-| Analisar um pedido | Todo dia, na lista de hoje, até a cota | Os fatos do pedido e, se pedir, a rota, os casos parecidos e a causa | Diagnóstico, ação, confiança, esforço e e-mail |
+| Analisar um pedido | Todo dia, na lista de hoje, ou quantos casos forem pedidos na rodada | Os fatos do pedido e, se pedir, a rota, os casos parecidos e a causa | Diagnóstico, ação, confiança, esforço e e-mail |
 | Ler respostas | Uma vez por resposta do catálogo | O texto recebido (simulado) | O que a resposta diz e o próximo passo |
 | Redigir o briefing | Quando o script é rodado | Totais | O destaque da gestão e o do operador |
 
@@ -451,7 +465,7 @@ A política dos 2.000 pedidos custou US$ 0,05 no Haiku. Com as análises individ
 | Limites de dinheiro no código, num arquivo de texto | Quem cuida da operação pode ler e mudar | Um caso bom pode parar num limite |
 | Envio simulado | O link é público e sem login | Não prova que a mensagem chega |
 | O site não chama o modelo | Abrir a página não gasta nada nem depende de um serviço de fora | A decisão é da última rodada, não do instante |
-| Groq primeiro, Claude depois | O Groq é grátis; o Claude assume quando a cota do dia acaba | Dois modelos podem decidir de jeitos diferentes |
+| Claude Haiku na rodada, Groq nos testes | Um modelo só decide o que o site mostra; o Groq é grátis para testar | A rodada custa alguns centavos |
 | Aprovação só no navegador | O link é público e sem login | Não é compartilhada e não executa nada |
 | Sem texto livre para a IA | Evita abuso e instruções maliciosas | Não dá para conversar com o agente |
 | CSV em memória, sem banco | São 2.000 linhas que não mudam | Não serve para dados ao vivo |
@@ -459,7 +473,7 @@ A política dos 2.000 pedidos custou US$ 0,05 no Haiku. Com as análises individ
 | Código do cliente e total de compras fora da API | O link é aberto a qualquer um | Nada relevante |
 | Premissas e cenários na tela | Quem avalia pode questionar | Expõe as incertezas, de propósito |
 
-A API está descrita em [api.md](api.md). O backend tem 645 testes. O front não tem testes automáticos.
+A API está descrita em [api.md](api.md). O backend tem 650 testes. O front não tem testes automáticos.
 
 ## 11. Limitações e pontos fracos
 
@@ -469,7 +483,7 @@ Em ordem de importância, com o que responder se alguém perguntar.
 2. **O ganho da IA sobre a regra depende de os problemas se repetirem.** *Resposta:* basta 1% de repetição, e o placar mostra também o caso em que ela perde.
 3. **Os envios e as respostas são simulados.** O projeto mostra a decisão e o texto, não o efeito no cliente.
 4. **O envio automático supõe que ninguém precisa conferir as respostas.** *Resposta:* é um teto, e o próximo passo seria medir esse tempo.
-5. **O teto de R$ 5.000 por dia limita a automação.** A maior parte dos casos que vão para o time para nele. *Resposta:* é uma escolha de segurança, num arquivo que a operação pode mudar.
+5. **O teto de R$ 20.000 por dia é alto.** Ele serve para limpar a fila acumulada, e sem conferência um erro da IA custa mais. *Resposta:* a tela mostra o resultado com R$ 5.000 e R$ 10.000, e o valor fica num arquivo que a operação pode mudar.
 6. **Os 40% vêm de outro contexto.** A faixa é de atraso acima de 10 dias, e a aplicamos a avaria, extravio e outros.
 7. **Só pela ordem, a lista do dia não é a que mais recupera.** Sem automação, os 150 da nossa lista recuperam R$ 6.364, e tratar os pedidos mais caros primeiro recuperaria R$ 6.431. *Resposta:* a lista troca um pouco de dinheiro por quem espera há mais tempo e por casos simples.
 8. **A IA não aprende com o resultado.** Não há dado real do que aconteceu depois de cada ação.
@@ -494,6 +508,7 @@ Em ordem de importância, com o que responder se alguém perguntar.
 | Travas | `backend/services/travas.py` |
 | Fila do site e plano do dia | `backend/services/fila_da_ia.py`, `fila.py` e `plano.py` |
 | Corrida até zerar | `backend/services/corrida.py` |
+| Comparação dos limites de gasto | `backend/services/limites.py` |
 | Acompanhamento e respostas simuladas | `backend/services/casos.py` e `backend/services/simulacao.py` |
 | Conferência dos textos da IA | `backend/agente/validacao.py` e `backend/agente/fatos.py` |
 | Modelos e provedores | `backend/agente/provedores.py` e `backend/agente/roteador.py` |

@@ -226,6 +226,11 @@ def corrida_ate_zerar(fila: FilaDoSite, leitor: Leitor) -> dict:
     return corrida.correr(fila, leitor.custo_por_caso())
 
 
+@app.get("/api/limites")
+def limites_de_gasto(fila: FilaDaRegra, leitor: Leitor) -> dict:
+    return leitor.comparar_limites(fila, carregar_regras())
+
+
 @app.get("/api/impacto")
 def impacto(fila: FilaDoSite) -> dict:
     return respostas.impacto(fila)

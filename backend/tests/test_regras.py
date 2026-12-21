@@ -77,7 +77,7 @@ def usar(fila):
 
 
 def test_o_arquivo_do_projeto_e_valido_e_tem_os_valores_aprovados():
-    assert ler_regras() == REGRAS
+    assert ler_regras() == replace(REGRAS, teto_por_dia=20_000.0)
 
 
 def test_le_so_a_tabela_da_secao_limites():
@@ -434,7 +434,7 @@ def test_resumo_mostra_o_que_as_regras_fazem(exemplo):
     corpo = client.get("/api/resumo").json()["automacao"]
     liberadas = [e for e in exemplo if e.liberado]
 
-    assert (corpo["regras_ok"], corpo["limite_por_acao"], corpo["teto_por_dia"]) == (True, 60.0, 5000.0)
+    assert (corpo["regras_ok"], corpo["limite_por_acao"], corpo["teto_por_dia"]) == (True, 60.0, 20_000.0)
     assert (corpo["liberados"], corpo["gasto"]) == (2, round(sum(e.custo_acao for e in liberadas), 2))
     assert [(d["dia"], d["data"], d["quantidade"]) for d in corpo["por_dia"]] == [(1, "2026-09-30", 2)]
     assert (corpo["precisam_de_pessoa_antes"], corpo["precisam_de_pessoa"]) == (4, 2)

@@ -22,7 +22,8 @@ ROTAS = [
     "/api/health", "/api/resumo", "/api/pendencias", "/api/liberados", "/api/acompanhamento",
     "/api/acompanhamento/casos", "/api/analises/andamento", "/api/analises", "/api/plano", "/api/politica",
     "/api/briefing",
-    "/api/decisoes", "/api/corrida", "/api/impacto", "/api/causas", "/api/premissas",
+    "/api/decisoes", "/api/corrida",
+    "/api/limites", "/api/impacto", "/api/causas", "/api/premissas",
 ]
 # Marcas que não podem aparecer em nenhuma resposta.
 SEGREDOS = {

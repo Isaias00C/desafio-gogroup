@@ -12,7 +12,7 @@ from main import app, obter_analises, obter_operacao
 from repositories.politica_json import ArquivoDaPolitica
 from scripts import escrever_politica as script
 from scripts import rodada
-from services import analises, placar, politica
+from services import placar, politica
 from services.analises import Analises, montar_contexto
 from services.analises_na_tela import AnalisesNaTela
 from services.corrida import correr
@@ -107,8 +107,7 @@ def test_a_ia_pode_reembolsar_os_baratos_e_mandar_o_grupo_para_uma_pessoa(fila):
     assert para_pessoa["resultado"] == "barrado" and [t["codigo"] for t in para_pessoa["travas"]] == ["ia_passou"]
 
 
-def test_o_que_a_politica_mandou_nao_sai_de_novo_quando_ela_muda(fila, monkeypatch):
-    monkeypatch.setattr(analises, "hoje_em_brasilia", lambda: "2026-12-21")
+def test_o_que_a_politica_mandou_nao_sai_de_novo_quando_ela_muda(fila):
     primeira = montar_contexto(fila, carregar_regras(), politica=escrita(com_causa=diretriz()))
     Analises().fechar(fila, primeira, registrar_envios=True)
     guardadas = Analises().guardadas()

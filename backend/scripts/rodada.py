@@ -1,9 +1,9 @@
 """A rodada diária da IA: analisa o que falta, aplica as travas e registra o envio simulado.
 
-Uso: uv run python -m scripts.rodada [--blob] [--maximo N]
+Uso: uv run python -m scripts.rodada [--blob] [--maximo N] [--casos N]
 Antes, investiga os padrões das exceções e escreve a política, se os dados mudaram, e monta o plano do dia.
 A política já decide a fila inteira. Depois, a IA olha um a um só a lista que o time trata hoje e o que tiver ficado
-sem diretriz, até a cota do provedor. No fim, refaz o plano com o que sobrou para o time. Pula o que
+sem diretriz, até a cota do provedor. Com `--casos N`, completa até N casos com o resto da fila. No fim, refaz o plano com o que sobrou para o time. Pula o que
 já foi feito.
 
 Sem `--blob`, usa a pasta dos dados; com ele, lê os pedidos e lê e grava as análises no Vercel Blob, de
@@ -44,19 +44,32 @@ MAXIMO_COM_ANDAMENTO = 50
 VARIAVEIS_DO_BLOB = ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN")
 
 
-def escolher(fila: Sequence[Excecao], contexto: Contexto, analises: Analises) -> list[Excecao]:
+def escolher(
+    fila: Sequence[Excecao], contexto: Contexto, analises: Analises, completar: bool = False
+) -> list[Excecao]:
     """O que merece um olhar individual: a lista de hoje na ordem dela e depois o que ainda não tem decisão da IA.
 
-    O resto já está decidido pela política. Sem política, é a fila inteira.
+    O resto já está decidido pela política. Sem política, é a fila inteira. Com `completar`, o resto entra no fim:
+    primeiro o que vai para o time, depois o que a IA resolve. Alarme falso não precisa de um olhar a mais.
     """
     leitor = AnalisesNaTela()
-    hoje = dependem_de_pessoa(leitor.aplicar(tuple(fila), contexto.regras))  # a de /api/pendencias
-    fora = leitor.ler(tuple(fila), contexto.regras).keys() | {e.pedido.order_id for e in hoje}
-    resto = sorted((e for e in fila if e.pedido.order_id not in fora), key=lambda e: e.ordem_valor)
-    return analises.pendentes([*hoje, *resto], contexto)
+    do_site = leitor.aplicar(tuple(fila), contexto.regras)
+    hoje = [e.pedido.order_id for e in dependem_de_pessoa(do_site)]  # a de /api/pendencias
+    decididos = leitor.ler(tuple(fila), contexto.regras).keys()
+    por_valor = sorted(fila, key=lambda e: e.ordem_valor)
+    ordem = [*hoje, *(e.pedido.order_id for e in por_valor if e.pedido.order_id not in decididos)]
+    if completar:
+        do_time = {e.pedido.order_id for e in do_site if e.regra_pessoa}
+        resto = [e.pedido.order_id for e in por_valor if not e.pedido.alarme_falso]
+        ordem += sorted(resto, key=lambda o: o not in do_time)
+    # O caso como veio dos dados: na fila do site, o custo da ação já traz o cuidado da política.
+    originais = {e.pedido.order_id: e for e in fila}
+    return analises.pendentes([originais[o] for o in dict.fromkeys(ordem)], contexto)
 
 
-def rodar(conversar: Conversar, no_blob: bool, maximo: int | None = None) -> tuple[int, Exception | None, bool]:
+def rodar(
+    conversar: Conversar, no_blob: bool, maximo: int | None = None, completar: bool = False
+) -> tuple[int, Exception | None, bool]:
     """Quantos analisou, o erro que parou a rodada e se ainda ficaram casos sem análise."""
     pedidos, rotas = carregar()
     fila = tuple(montar_fila(pedidos))
@@ -65,7 +78,7 @@ def rodar(conversar: Conversar, no_blob: bool, maximo: int | None = None) -> tup
     if contexto.regras.problema:
         print("Regras inválidas: tudo vai para uma pessoa.")
     analises = Analises(gravar_no_blob=no_blob)
-    pendentes = escolher(fila, contexto, analises)
+    pendentes = escolher(fila, contexto, analises, completar)
     casos = pendentes[:maximo]
     ritmo = Ritmo(maximo_de_chamadas=len(casos) * analise.MAXIMO_DE_CHAMADAS + FOLGA_DE_ESPERAS, conversar=conversar)
     try:
@@ -127,20 +140,22 @@ def main(argumentos_da_linha: Sequence[str] | None = None) -> int:
     argumentos = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     argumentos.add_argument("--blob", action="store_true", help="lê e grava no Vercel Blob, como o site publicado")
     argumentos.add_argument("--maximo", type=int, help="no máximo quantos casos; sem isso, até a cota")
+    argumentos.add_argument("--casos", type=int, help="analisa até N casos, passando da lista de hoje se precisar")
     opcoes = argumentos.parse_args(argumentos_da_linha)
     calar_bibliotecas()
     try:
         preparar_ambiente(opcoes.blob)
         if not any(tem_chave(provedor) for provedor in PROVEDORES):
-            print("A rodada falhou: falta a chave do provedor (GROQ_API_KEY).")
+            print("A rodada falhou: falta a chave do provedor (ANTHROPIC_API_KEY ou GROQ_API_KEY).")
             return 1
-        maximo = None if opcoes.maximo is None else max(0, opcoes.maximo)
+        pedido = opcoes.maximo if opcoes.casos is None else opcoes.casos
+        maximo = None if pedido is None else max(0, pedido)
         conversar = Roteador(esforco=ESFORCO)
         if maximo != 0:
             investigar_padroes(conversar, opcoes.blob)
             escrever_politica(conversar, opcoes.blob)
             planejar_sem_parar(conversar, opcoes.blob)
-        feitos, parada, sobrou = rodar(conversar, opcoes.blob, maximo)
+        feitos, parada, sobrou = rodar(conversar, opcoes.blob, maximo, completar=opcoes.casos is not None)
         if feitos:
             planejar_sem_parar(conversar, opcoes.blob)
     except (ArquivoIndisponivel, DadosIndisponiveis) as erro:
