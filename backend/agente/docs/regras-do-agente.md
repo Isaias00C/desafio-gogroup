@@ -13,7 +13,7 @@ O sistema **lê esta tabela**. Mude só a coluna Valor, mantendo os nomes e o je
 | Nome | Valor | O que é |
 | --- | --- | --- |
 | limite_por_acao | R$ 60 | Custo máximo de um reenvio ou refação feito sem aprovação |
-| teto_por_dia | R$ 5.000 | Soma máxima, por dia, do que é feito sem aprovação |
+| teto_por_dia | R$ 20.000 | Soma máxima, por dia, do que é feito sem aprovação |
 | limite_reembolso | R$ 30 | Reembolso máximo que a análise da IA deixa sair sem aprovação (seção 9) |
 | valor_em_risco_para_pessoa | R$ 150 | Na análise da IA, valor em risco acima disso vai para uma pessoa (seção 9) |
 | lote_bloqueado | APC-1067 L2607-B | Vazamento deste produto e lote não é reenviado sozinho |
@@ -39,7 +39,7 @@ Para cada pedido, as regras são seguidas nesta ordem:
 | Reenviar ou refazer até o limite por ação: o agente faz sozinho, se sobrar valor a recuperar e passar nas regras 2 e 3 | Em vigor |
 | Reenviar ou refazer acima do limite, ou quando custa mais do que se espera recuperar: pede aprovação | Em vigor |
 | Reembolso que a IA escolheu: sai sozinho até o limite de reembolso. Acima dele, uma pessoa | Em vigor |
-| Teto por dia nas ações sem aprovação. Primeiro as que mais recuperam; o resto fica com o agente para o dia seguinte | Em vigor |
+| Teto por dia nas ações sem aprovação. Primeiro as que mais recuperam; o resto vai para o time | Em vigor |
 | Os reenvios feitos no acompanhamento (regra 6) contam no mesmo teto | Em vigor |
 | O que o agente faz sozinho não ocupa vaga do time (ver regra 8) | Em vigor |
 
@@ -132,7 +132,7 @@ A ordem padrão começa pelos casos simples e, dentro deles, pelo que mais recup
 
 A IA analisa o pedido inteiro e decide. Quando há mais de uma opção, pode consultar antes a rota da transportadora, os casos parecidos e a causa provável, em até duas rodadas; se as duas melhores opções diferem menos de R$ 5, a consulta é obrigatória. Depois o código aplica as travas, e o caso barrado vai para uma pessoa. A decisão dela **manda na fila e nos totais do site** e vale mais que a política do grupo. Uma análise reprovada pela conferência não decide nada: o caso segue a política.
 
-Uma rodada por dia, perto das 8h de Brasília, analisa um a um os casos da lista de hoje e os que ficaram sem diretriz. O que passa nas travas é registrado como enviado **simulado**: nenhum e-mail sai. O teto por dia soma todas as rodadas do mesmo dia.
+Uma rodada por dia, perto das 8h de Brasília, analisa um a um os casos da lista de hoje e os que ficaram sem diretriz. O que passa nas travas é registrado como enviado **simulado**: nenhum e-mail sai. O teto por dia soma todas as rodadas: a fila é a foto de um dia só, 30/09/2026, e o teto não recomeça com o calendário.
 
 Vai para uma pessoa, em qualquer ação:
 
@@ -146,7 +146,7 @@ Vai para uma pessoa, em qualquer ação:
 Também vai para uma pessoa, quando a ação gasta dinheiro (reenviar, refazer ou reembolsar):
 
 - reembolso acima do limite de reembolso; reenvio ou refação acima do limite por ação;
-- teto por dia estourado (aqui o caso não espera o dia seguinte);
+- teto por dia estourado (o caso não espera o dia seguinte);
 - pedido em análise ou ação que custa mais do que recupera;
 - em reenvio e refação: lote bloqueado, só atraso ou rastreio parado, e segundo reenvio.
 
@@ -167,31 +167,31 @@ O cuidado não passa por cima das travas: vazamento do lote bloqueado, por exemp
 
 ## Números medidos
 
-Com a política e as análises da IA, em 21/12/2026, sobre os 2.000 pedidos do desafio. Os números mudam um pouco a cada dia: os de agora estão no site, na aba Resultados.
+Com a política e as análises da IA, em 21/12/2026, sobre os 2.000 pedidos do desafio. Os números mudam um pouco quando a IA roda de novo: os de agora estão no site, na aba Resultados.
 
 | | Casos |
 | --- | --- |
-| Não precisam de uma pessoa | 1.138 |
-| Vão para o time, com a recomendação da IA | 862 |
-| Dias de trabalho do time | 6, contra 13 sem o agente |
-| Reenvios, refações e reembolsos feitos sem aprovação | 116 |
-| Gasto sem aprovação | R$ 4.999, no limite do teto do dia |
+| Não precisam de uma pessoa | 1.613 |
+| Vão para o time, com a recomendação da IA | 387 |
+| Dias de trabalho do time | 3, contra 13 sem o agente |
+| Reenvios, refações e reembolsos feitos sem aprovação | 591 |
+| Gasto sem aprovação | R$ 19.999, no limite do teto do dia |
 
-Por que os 862 vão para o time, pela primeira trava de cada caso:
+Por que os 387 vão para o time, pela primeira trava de cada caso:
 
 | Trava | Casos |
 | --- | --- |
-| O teto do dia não comporta a ação | 509 |
 | Uma pessoa já cuida do pedido | 156 |
 | Lote bloqueado | 70 |
 | Valor em risco acima do limite | 53 |
 | Reenvio ou refação acima do limite | 42 |
+| O teto do dia não comporta a ação | 34 |
 | Atraso longo com pouco a recuperar | 22 |
 | A IA preferiu passar | 5 |
 | Reembolso acima do limite | 3 |
 | Custa mais do que recupera | 2 |
 
-**O teto do dia é o que mais segura a automação.** Aumentá-lo libera mais casos, e mais gasto sai sem ninguém ver.
+**O teto do dia é o que mais muda o resultado.** Com R$ 5.000, 868 casos iriam para o time, e a fila levaria 6 dias. O valor de R$ 20.000 serve para limpar uma fila acumulada: em troca, mais gasto sai sem ninguém ver. O dia é o dos dados, 30/09/2026, e o teto não recomeça com o calendário.
 
 Na simulação das respostas, 406 dos 619 casos acompanhados terminam encerrados, 53 esperam uma aprovação de gasto e 160 vão para uma pessoa. 34 reenvios saem sozinhos, de cargas que a transportadora deu como extraviadas. Essas respostas são inventadas: os números só mostram as regras funcionando.
 

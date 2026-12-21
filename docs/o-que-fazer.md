@@ -8,7 +8,7 @@ Situação em 21/12/2026. Data de referência dos dados: 30/09/2026.
 - [x] **Dinheiro em risco.** Perda esperada por pedido, valor recuperável por ação e premissas explícitas na tela.
 - [x] **Causas.** O agente cruza os dados e aponta as 5 maiores, com ação e área responsável. O código confere as contas.
 - [x] **Política.** A IA decide o que fazer em cada um dos 37 grupos de casos, com cuidados e e-mail. Cobre os 11 tipos de exceção e os alarmes falsos.
-- [x] **Análise individual.** A IA olha um a um os casos da lista de hoje, até a cota do dia, e pode consultar mais dados ou passar o caso para uma pessoa.
+- [x] **Análise individual.** A IA olha um a um os casos da lista de hoje e pode consultar mais dados ou passar o caso para uma pessoa.
 - [x] **Travas.** O código barra o que passa dos limites de dinheiro, a confiança baixa e o texto reprovado.
 - [x] **Fila do time.** 150 casos por dia, com 30 vagas para os atrasos longos e o plano do dia do agente.
 - [x] **Acompanhamento.** A IA lê as respostas (simuladas) e escolhe o próximo passo.
@@ -20,7 +20,7 @@ Situação em 21/12/2026. Data de referência dos dados: 30/09/2026.
 
 - **Dados fora do repositório.** O desafio exige repositório público e proíbe compartilhar os dados e o enunciado. `dados/` e `docs/enunciado.md` ficam fora do Git, e o site lê os CSVs de um Vercel Blob privado.
 - **O que o site mostra.** O link é aberto a qualquer pessoa. As listas trazem só o código do pedido, a decisão e o e-mail. O caso aberto traz os dados do pedido, sem o código do cliente nem o total de compras dele.
-- **Modelos.** Groq primeiro, por ser grátis, e Claude Haiku quando a cota do dia acaba, com teto de US$ 3 por execução. Nenhuma chave fica no código, e o site não chama o modelo.
+- **Modelos.** Claude Haiku na rodada diária, com teto de US$ 3 por execução. Nos scripts rodados na máquina, Groq primeiro, por ser grátis, e Haiku quando a cota do dia acaba. Nenhuma chave fica no código, e o site não chama o modelo.
 
 ## Falta para a entrega
 

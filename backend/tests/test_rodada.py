@@ -19,11 +19,11 @@ from repositories.analises_json import ArquivoDeAnalises
 from repositories.execucoes_json import ArquivoDeExecucoes
 from repositories.rodada_json import ArquivoDaRodada
 from scripts import rodada
-from services import analises
+from services import analises, limites
 from services.analises import Analises, montar_contexto
 from services.analises_na_tela import AnalisesNaTela, listar
 from services.fila import dependem_de_pessoa, montar_fila
-from services.regras import carregar_regras
+from services.regras import Regras, carregar_regras
 
 SECRETO = "SEGREDO"
 
@@ -157,12 +157,11 @@ def test_para_na_cota_grava_o_que_fez_e_a_proxima_rodada_continua(blob, pedidos,
     assert "cota do dia acabou" in capsys.readouterr().out
 
 
-def test_o_teto_soma_as_rodadas_do_dia_e_libera_no_dia_seguinte(pedidos, monkeypatch):
+def test_o_teto_soma_todas_as_rodadas_e_nao_recomeca_no_dia_seguinte(pedidos, monkeypatch):
     fila = tuple(montar_fila(pedidos))
     custo = fila[0].opcoes[0].custo
     apertado = replace(carregar_regras(), teto_por_dia=round(sum(e.opcoes[0].custo for e in fila[:3]), 2))
     monkeypatch.setattr(rodada, "carregar_regras", lambda: apertado)
-    monkeypatch.setattr(analises, "hoje_em_brasilia", lambda: "2026-01-01")
     assert custo > 0
 
     rodada.rodar(Modelo(fila, ate=2), no_blob=False)
@@ -178,11 +177,52 @@ def test_o_teto_soma_as_rodadas_do_dia_e_libera_no_dia_seguinte(pedidos, monkeyp
     assert barrados and all([t["codigo"] for t in g["travas"]] == ["teto_do_dia"] for g in barrados)
     assert all(g["resultado"] == "executado" for g in saidos)
 
-    monkeypatch.setattr(analises, "hoje_em_brasilia", lambda: "2026-01-02")
+    monkeypatch.setattr(analises, "_agora", lambda: "2027-01-02T12:00:00Z")  # outro dia do calendário
     rodada.rodar(Modelo(fila), no_blob=False)
-    depois, _ = enviados()
-    assert len(depois) > len(saidos)
-    assert sum(g["envio"]["custo"] for g in depois if g["envio"]["dia"] == "2026-01-02") <= apertado.teto_por_dia
+    assert len(enviados()[0]) == len(saidos)
+
+
+def test_comparar_limites_parte_do_zero_e_a_linha_em_uso_e_a_do_site(pedidos, monkeypatch):
+    fila, regras = tuple(montar_fila(pedidos)), carregar_regras()
+    um = round(max(e.opcoes[0].custo for e in fila), 2)  # cabe uma ação, e não as doze
+    monkeypatch.setattr(limites, "TETOS_COMPARADOS", (um,))
+    rodada.rodar(Modelo(fila), no_blob=False)  # com o limite em uso, tudo já saiu
+    leitor = AnalisesNaTela()
+
+    menor, em_uso = leitor.comparar_limites(fila, regras)["limites"]
+
+    assert (menor["atual"], em_uso["atual"], em_uso["teto_por_dia"]) == (False, True, regras.teto_por_dia)
+    assert (em_uso["resolvidos"], em_uso["do_time"]) == (12, 0)
+    assert menor["resolvidos"] == 1 and menor["do_time"] == 11 and 0 < menor["gasto"] <= um  # os envios não contam
+    assert menor["horas_time"] > em_uso["horas_time"] == 0
+    assert leitor.comparar_limites(fila, regras) is leitor.comparar_limites(fila, regras)
+
+
+def test_sem_regras_validas_nao_ha_o_que_comparar(pedidos):
+    fila = tuple(montar_fila(pedidos))
+    assert len(AnalisesNaTela().comparar_limites(fila, Regras(problema="x"))["limites"]) == 1
+
+
+def test_com_casos_a_rodada_passa_da_lista_de_hoje(pedidos, monkeypatch):
+    fila = tuple(montar_fila(pedidos))
+    # A política já decidiu tudo e nada depende do time: sem `completar`, não há o que analisar.
+    monkeypatch.setattr(AnalisesNaTela, "ler", lambda *_: {p.order_id: {} for p in pedidos})
+    monkeypatch.setattr(AnalisesNaTela, "aplicar", lambda _self, f, _regras: f)
+    monkeypatch.setattr(rodada, "dependem_de_pessoa", lambda _fila: [])
+    contexto = montar_contexto(fila, carregar_regras())
+
+    assert rodada.escolher(fila, contexto, Analises()) == []
+    todos = rodada.escolher(fila, contexto, Analises(), completar=True)
+    assert len(todos) == 12 and all(any(e is original for original in fila) for e in todos)
+
+    pedidas = []
+    monkeypatch.setenv("LLM_PROVEDOR", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-de-teste")
+    for etapa in ("investigar_padroes", "escrever_politica", "planejar_sem_parar"):
+        monkeypatch.setattr(rodada, etapa, lambda *_: None)
+    monkeypatch.setattr(rodada, "rodar", lambda c, _b, m, completar: pedidas.append((c.ativo, m, completar)) or (0, None, False))
+    assert rodada.main(["--casos", "500"]) == rodada.main([]) == 0
+    assert pedidas == [("anthropic", 500, True), ("anthropic", None, False)]
 
 
 def test_a_ia_pode_discordar_da_regra_e_as_travas_continuam(pedidos):

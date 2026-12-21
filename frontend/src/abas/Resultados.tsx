@@ -14,7 +14,7 @@ import {
 	plural,
 	porcentagem,
 } from "../formato.ts";
-import type { Corrida, Premissas } from "../tipos.ts";
+import type { Corrida, Limites, Premissas } from "../tipos.ts";
 import { mudarUrl, useParametros } from "../url.ts";
 
 /** A corrida até zerar a fila: a ordem de chegada contra o agente de IA mais o time. */
@@ -30,6 +30,7 @@ export default function Resultados() {
 			>
 				{(dados) => <Painel corrida={dados} />}
 			</Consultado>
+			<LimitesDeGasto />
 			<ListaDePremissas />
 		</div>
 	);
@@ -243,6 +244,75 @@ function Painel({ corrida }: { corrida: Corrida }) {
 				recuperado. Os outros tipos de exceção não perdem valor com a espera.
 			</p>
 		</div>
+	);
+}
+
+/** Quanto a permissão de gasto muda o resultado, com as mesmas decisões da IA. */
+function LimitesDeGasto() {
+	const consulta = useApi<Limites>("/api/limites");
+	return (
+		<section className="pilha" aria-labelledby="titulo-limites">
+			<h3 id="titulo-limites">E se a IA pudesse gastar mais ou menos?</h3>
+			<Consultado
+				consulta={consulta}
+				altura="14rem"
+				vazio={(d) => d.limites.length === 0}
+			>
+				{({ limites }) => (
+					<div className="cartao cartao-tabela">
+						<Tabela
+							nome="O resultado com cada limite de gasto por dia"
+							colunas={[
+								{
+									id: "limite",
+									titulo: "Limite por dia",
+									celula: (l: Limites["limites"][number]) =>
+										`${dinheiroInteiro(l.teto_por_dia)}${l.atual ? " (em uso)" : ""}`,
+								},
+								{
+									id: "resolvidos",
+									titulo: "A IA resolve",
+									numerica: true,
+									celula: (l) => numero(l.resolvidos),
+								},
+								{
+									id: "time",
+									titulo: "Vão para o time",
+									numerica: true,
+									celula: (l) => numero(l.do_time),
+								},
+								{
+									id: "dias",
+									titulo: "Dias para zerar",
+									numerica: true,
+									celula: (l) => numero(l.dias),
+								},
+								{
+									id: "horas",
+									titulo: "Horas do time",
+									numerica: true,
+									celula: (l) => `${numero(l.horas_time)} h`,
+								},
+								{
+									id: "dia1",
+									titulo: "Recuperado no dia 1",
+									numerica: true,
+									celula: (l) => dinheiroInteiro(l.recuperado_dia1),
+								},
+							]}
+							itens={limites}
+							chave={(l) => String(l.teto_por_dia)}
+						/>
+					</div>
+				)}
+			</Consultado>
+			<p className="nota">
+				O limite é a soma de reenvios, refações e reembolsos que saem sem
+				aprovação. As decisões da IA são as mesmas em todas as linhas: muda só o
+				que ela pode fazer sozinha. O que não cabe espera a aprovação do time.
+				Com um limite maior, um erro da IA também custa mais.
+			</p>
+		</section>
 	);
 }
 

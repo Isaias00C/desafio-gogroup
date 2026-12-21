@@ -15,8 +15,8 @@ from agente.validacao import DINHEIRO
 from repositories.execucoes_json import ArquivoDeExecucoes
 from repositories.plano_json import ArquivoDoPlano
 from repositories.politica_json import ArquivoDaPolitica
-from services import fila_da_ia, politica
-from services.analises import Analises, hoje_em_brasilia, montar_contexto
+from services import fila_da_ia, limites, politica
+from services.analises import Analises, montar_contexto
 from services.decisao import rotulo_da_acao
 from services.fila import Excecao
 from services.premissas import PRECOS_POR_MILHAO
@@ -73,6 +73,7 @@ class AnalisesNaTela:
         self._plano = ArquivoDoPlano(VERSAO_DO_PLANO)
         self._politica = ArquivoDaPolitica(VERSAO_DA_POLITICA)
         self._ultima: tuple | None = None  # (o que foi lido, o resultado)
+        self._limites: tuple | None = None  # (a fila do site, a comparação)
         self._fila: tuple | None = None  # (análises, fila da regra, regras, plano, a fila que sai deles)
 
     def custo_por_caso(self) -> float | None:
@@ -105,12 +106,25 @@ class AnalisesNaTela:
         self._fila = (vistas, fila, regras, plano, nova)
         return nova
 
+    def simular(self, fila: tuple[Excecao, ...], regras: Regras) -> tuple[Excecao, ...]:
+        """A fila com outros limites e as mesmas decisões da IA, como se nada tivesse saído ainda."""
+        contexto = montar_contexto(fila, regras, self._execucoes, politica=self.politica())
+        finais = self._analises.avaliar(fila, contexto, do_zero=True)
+        return fila_da_ia.aplicar(fila, {e.pedido.order_id: _vista(e, f) for e, f in finais}, regras, self.plano())
+
+    def comparar_limites(self, fila: tuple[Excecao, ...], regras: Regras) -> dict:
+        """A resposta de GET /api/limites. Refaz a conta só quando a fila do site muda."""
+        do_site = self.aplicar(fila, regras)
+        if self._limites is None or self._limites[0] is not do_site:
+            self._limites = (do_site, limites.comparar(do_site, regras, lambda outras: self.simular(fila, outras)))
+        return self._limites[1]
+
     def ler(self, fila: tuple[Excecao, ...], regras: Regras) -> dict[str, dict]:
         guardadas, da_politica = self._analises.guardadas(), self.politica()
         if not guardadas and not da_politica:
             return SEM_ANALISES
         contexto = montar_contexto(fila, regras, self._execucoes, politica=da_politica)
-        lido = (guardadas, da_politica, contexto.ja_reenviados, hoje_em_brasilia(), regras, fila)  # o teto é por dia
+        lido = (guardadas, da_politica, contexto.ja_reenviados, regras, fila)
         ultima = self._ultima
         if ultima and ultima[0][0] is guardadas and ultima[0][1:] == lido[1:]:
             return ultima[1]

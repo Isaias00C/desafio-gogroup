@@ -9,7 +9,8 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
+from functools import lru_cache
 from itertools import zip_longest
 
 from agente import analise, executor
@@ -23,7 +24,7 @@ from services.decisao import REQUER_APROVACAO
 from services.envio_automatico import classificar
 from services.fila import Excecao
 from services.operacao import Operacao
-from services.pedidos import Rotas
+from services.pedidos import Pedido, Rotas
 from services.liberacao import outra_impressora
 from services.premissas import STATUS_DE_ESPERA
 from services.regras import Regras
@@ -31,7 +32,6 @@ from services.risco import TIPOS_DE_ATRASO
 
 COMO_SAI = {"enviado": "mensagem", "esperando": "acompanhamento", "nao_enviado": "registro"}
 COM_ENVIO = frozenset({"mensagem", "reembolso"})  # os jeitos de sair que mandam algo
-BRASILIA = timezone(timedelta(hours=-3))
 
 
 @dataclass(frozen=True)
@@ -77,15 +77,14 @@ def _agora() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def hoje_em_brasilia() -> str:
-    """O dia do teto de gasto: o do calendário, não o da base de dados."""
-    return datetime.now(BRASILIA).date().isoformat()
+def _ja_gasto(guardadas: Mapping[str, dict]) -> float:
+    """O que já saiu, em todas as rodadas. A fila é a foto de um dia só: o teto não recomeça com o calendário."""
+    return round(sum(g["envio"]["custo"] for g in guardadas.values() if g.get("envio")), 2)
 
 
-def _gasto_no_dia(guardadas: Mapping[str, dict], dia: str) -> float:
-    """O que já foi registrado como enviado no dia, em todas as rodadas."""
-    envios = (g.get("envio") for g in guardadas.values())
-    return round(sum(envio["custo"] for envio in envios if envio and envio["dia"] == dia), 2)
+def _sem_envios(guardadas: Mapping[str, dict]) -> dict[str, dict]:
+    """Como se nada tivesse saído ainda: para comparar limites de gasto a partir do mesmo ponto."""
+    return {o: {campo: valor for campo, valor in g.items() if campo != "envio"} for o, g in guardadas.items()}
 
 
 # Amostra
@@ -162,6 +161,12 @@ def amostra(fila: Sequence[Excecao], maximo: int, contexto: Contexto) -> list[Ex
 
 # Desfecho
 
+@lru_cache(maxsize=4096)
+def _conferir(guardada: str, pedido: Pedido, conhecido: str) -> tuple[str, ...]:
+    """Os campos que a conferência reprova. É a parte lenta, e os limites de gasto não mudam o resultado."""
+    return tuple(campos_reprovados(json.loads(guardada), pedido, conhecido, analise.DESTINATARIO))
+
+
 def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia: float) -> dict:
     """O que acontece com a decisão guardada, pelas travas de agora."""
     p, acao = excecao.pedido, guardada["acao"]
@@ -187,7 +192,8 @@ def desfecho(excecao: Excecao, guardada: dict, contexto: Contexto, gasto_do_dia:
     reprovados = []
     if acao and any(textos):
         conhecido = f"{fatos_do_caso(excecao, contexto)}\n{guardada.get('consultado') or ''}"
-        reprovados = campos_reprovados(guardada, p, conhecido, analise.DESTINATARIO)
+        sem_envio = {campo: valor for campo, valor in guardada.items() if campo != "envio"}
+        reprovados = list(_conferir(json.dumps(sem_envio, ensure_ascii=False, sort_keys=True), p, conhecido))
     if reprovados:
         barreiras.append(travas.Trava("texto_reprovado"))
     if ja_saiu:
@@ -308,15 +314,22 @@ class Analises:
         base = {"versao": analise.VERSAO, "assinatura": _assinatura(fatos_do_caso(e, contexto)), **envio}
         return pronto[0], {**base, **decisao}
 
-    def avaliar(self, fila: Sequence[Excecao], contexto: Contexto) -> list[tuple[Excecao, dict]]:
-        """As travas em tudo o que ainda vale, na ordem de prioridade, somando o teto do dia. Não grava."""
+    def avaliar(
+        self, fila: Sequence[Excecao], contexto: Contexto, do_zero: bool = False
+    ) -> list[tuple[Excecao, dict]]:
+        """As travas em tudo o que ainda vale, na ordem de prioridade, somando o teto do dia. Não grava.
+
+        Com `do_zero`, ignora os envios já registrados.
+        """
         guardadas = self._arquivo.ler()
-        gasto, avaliadas = _gasto_no_dia(guardadas, hoje_em_brasilia()), []
+        if do_zero:
+            guardadas = _sem_envios(guardadas)
+        gasto, avaliadas = _ja_gasto(guardadas), []
         for e in sorted(fila, key=lambda e: e.ordem_valor):
             e, guardada = self._decisao(guardadas, e, contexto)
             if guardada is None:
                 continue
-            enviado = bool(guardada.get("envio"))  # já contou no gasto do dia em que saiu
+            enviado = bool(guardada.get("envio"))  # já contou no gasto
             final = {**guardada, **desfecho(e, guardada, contexto, 0.0 if enviado else gasto)}
             if not enviado and final["resultado"] == "executado" and final["acao"] in REQUER_APROVACAO:
                 gasto = round(gasto + final["custo_acao"], 2)
@@ -336,7 +349,6 @@ class Analises:
                         "modo": "simulado",
                         "acao": final["acao"],
                         "registrado_em": _agora(),
-                        "dia": hoje_em_brasilia(),
                         "custo": final["custo_acao"] if final["acao"] in REQUER_APROVACAO else 0.0,
                     }
         guardadas = self._arquivo.ler()

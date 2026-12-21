@@ -28,6 +28,7 @@ Regras gerais:
 | [`/api/causas`](#get-apicausas) | As maiores causas, apontadas pelo agente |
 | [`/api/briefing`](#get-apibriefing) | O resumo escrito para a gestão e o operador |
 | [`/api/corrida`](#get-apicorrida) | Ordem de chegada contra agente mais time, até zerar |
+| [`/api/limites`](#get-apilimites) | O resultado com outros limites de gasto |
 | [`/api/impacto`](#get-apiimpacto) | Curva, cenários e comparação de um dia |
 | [`/api/decisoes`](#get-apidecisoes) | Quantos casos em cada ação |
 | [`/api/premissas`](#get-apipremissas) | Tudo o que entra na conta |
@@ -36,7 +37,7 @@ Regras gerais:
 
 ### Quem decide
 
-1. A IA escreve uma **política** por grupo de casos e analisa um a um os pedidos da lista de hoje, até a cota. Vale a análise individual, se houver; senão, a política.
+1. A IA escreve uma **política** por grupo de casos e analisa um a um os pedidos da lista de hoje. Vale a análise individual, se houver; senão, a política.
 2. O código aplica as **travas**, com os limites de [regras-do-agente.md](../backend/agente/docs/regras-do-agente.md).
 
 | Desfecho | O que acontece | `regra` |
@@ -58,7 +59,7 @@ A regra escrita no código não decide nada no site. Ela aparece em `acao_regra_
 | Alarme falso | Aberto como atraso, mas no prazo pela regra de dias úteis. Sai da fila quando a IA confirma |
 | Reserva | Até 30 das 150 vagas do dia, para os maiores atrasos sem entrega, acima de 10 dias úteis, mesmo sem valor a recuperar. Pagamento pendente não entra |
 | Acompanhado | Caso em que a mensagem saiu ou que já esperava resposta. Não ocupa vaga; volta se passar a precisar de uma pessoa |
-| Teto do dia | Soma máxima do que sai sem aprovação. Conta os envios já registrados no mesmo dia do calendário de Brasília |
+| Teto do dia | Soma máxima do que sai sem aprovação. O dia é o dos dados, 30/09/2026: conta tudo o que já foi registrado e não recomeça com o calendário |
 
 A lista do dia segue esta ordem: a reserva, o plano do dia da IA e, no resto, o esforço (simples primeiro) e o maior valor recuperável.
 
@@ -134,7 +135,7 @@ O link é público e sem login.
     "custo_reserva_atraso": 0.0
   },
   "automacao": {
-    "regras_ok": true, "limite_por_acao": 60.0, "teto_por_dia": 5000.0,
+    "regras_ok": true, "limite_por_acao": 60.0, "teto_por_dia": 20000.0,
     "liberados": 0, "gasto": 0.0, "recuperavel": 0.0,
     "por_dia": [{ "dia": 1, "data": "2026-09-30", "quantidade": 0, "gasto": 0.0, "recuperavel": 0.0 }],
     "enviados_sem_valor": 0, "nao_enviados": 0, "outra_impressora": 0,
@@ -242,7 +243,7 @@ O caso aberto. É a **única rota com dado de pedido e de cliente**, porque o op
   },
   "por_que_pessoa": {
     "regra": "risco_alto", "rotulo": "...", "motivo": "Frase completa, com o lugar na fila",
-    "custo_acao": 0.0, "limite_por_acao": 60.0, "teto_por_dia": 5000.0
+    "custo_acao": 0.0, "limite_por_acao": 60.0, "teto_por_dia": 20000.0
   },
   "opcoes": [
     { "acao": "reenviar", "rotulo": "Reenviar o pedido", "custo": 0.0, "valor_recuperavel": 0.0, "escolhida": true },
@@ -369,7 +370,7 @@ Os casos que esperam resposta, simulados por 10 dias úteis a partir de 30/09/20
 
 ```json
 {
-  "simulado": true, "total_casos": 0, "teto_por_dia": 5000.0,
+  "simulado": true, "total_casos": 0, "teto_por_dia": 20000.0,
   "reenvios_sem_aprovacao": { "quantidade": 0, "gasto": 0.0 },
   "dias": [{
     "dia": 0, "data": "2026-09-30", "gasto_sem_aprovacao": 0.0,
@@ -558,6 +559,23 @@ A aba Resultados: a ordem de chegada, só com o time, contra o agente de IA mais
 - `custo_acoes` é igual nos dois lados, porque as ações são as mesmas. `custo_ia_usd` é estimado ao preço do Haiku; `null` sem política nem análises.
 - O primeiro dia aqui não é igual a `envio_automatico.recuperavel_hoje`: a corrida conta também quem já esperava resposta e o que só ficou registrado.
 
+## GET /api/limites
+
+O mesmo dia com outros limites de gasto sem aprovação, do menor para o maior. As decisões da IA são as mesmas em todos.
+
+```json
+{
+  "limites": [{
+    "teto_por_dia": 20000.0, "atual": true, "resolvidos": 0, "do_time": 0, "dias": 0, "horas_time": 0.0,
+    "recuperado_dia1": 0.0, "gasto": 0.0
+  }]
+}
+```
+
+- `atual` marca o limite em uso, e essa linha é igual a `/api/corrida`. As outras são contas à parte, como se nada tivesse saído ainda.
+- `resolvidos` inclui os alarmes falsos encerrados. `gasto` é o que sai sem aprovação.
+- Os limites comparados ficam em `services/premissas.py`. Sem regras válidas, vem só a linha atual.
+
 ## GET /api/impacto
 
 A fila do site contra a ordem de chegada, com as mesmas ações nos dois lados. `nossa_fila` e `ordem_chegada` são sem automação; os campos `com_envio` são **com** a automação, igual nas duas ordens.
@@ -639,10 +657,10 @@ Os arquivos sem pasta na tabela ficam em `dados/` ou, no site publicado, no Verc
 
 ### A rodada diária
 
-Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](../.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`:
+Perto das 8h de Brasília, o GitHub Actions ([rodada.yml](../.github/workflows/rodada.yml)) roda `python -m scripts.rodada --blob`, só com o Claude Haiku:
 
 1. Investiga as causas e escreve a política, se os dados mudaram, e monta o plano do dia.
-2. Analisa um a um os casos da lista de hoje e os que ficaram sem diretriz, até a cota do provedor. Pula o que já foi feito sobre os mesmos fatos.
+2. Analisa um a um os casos da lista de hoje e os que ficaram sem diretriz. Com `--casos N`, ou o campo do "Run workflow", segue pelo resto da fila até N casos. Pula o que já foi feito sobre os mesmos fatos.
 3. Aplica as travas e registra o envio **simulado** do que passou com mensagem ou reembolso, sem repetir o que já tem registro.
 4. Refaz o plano com o que sobrou para o time.
 
