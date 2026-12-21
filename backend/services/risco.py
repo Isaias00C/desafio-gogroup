@@ -167,5 +167,12 @@ def avaliar_acao(pedido: Pedido, risco: Risco, acao: str, p: Premissas) -> Opcao
     return Opcao(acao, round(custo, 2), round(p.eficacia(acao) * risco.total - custo, 2))
 
 
+def trocar_custo(opcoes: Iterable[Opcao], acao: str, custo: float, risco: Risco, p: Premissas) -> tuple[Opcao, ...]:
+    """As mesmas opções, com o custo da ação decidida já contando os cuidados dela (o frete de outra transportadora)."""
+    return tuple(
+        Opcao(acao, custo, round(p.eficacia(acao) * risco.total - custo, 2)) if o.acao == acao else o for o in opcoes
+    )
+
+
 def avaliar_opcoes(pedido: Pedido, risco: Risco, p: Premissas) -> list[Opcao]:
     return [avaliar_acao(pedido, risco, acao, p) for acao in acoes_possiveis(pedido)]

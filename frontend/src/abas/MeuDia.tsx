@@ -1,8 +1,9 @@
-import { useApi, type Consulta } from "../api.ts";
+import { falhaUnica, useApi, type Consulta } from "../api.ts";
 import CasosSimulados from "../componentes/CasosSimulados.tsx";
 import Consultado from "../componentes/Consultado.tsx";
 import Link from "../componentes/Link.tsx";
 import Pendencias, { POR_PAGINA } from "../componentes/Pendencias.tsx";
+import PlanoDoDia from "../componentes/PlanoDoDia.tsx";
 import ResumoDia from "../componentes/ResumoDia.tsx";
 import { plural } from "../formato.ts";
 import { useLiberadosHoje } from "../liberadosHoje.ts";
@@ -48,6 +49,7 @@ export default function MeuDia() {
 		);
 	}
 
+	const falha = falhaUnica([pendencias, briefing, liberadosHoje, acompanhamento]);
 	const link = (
 		<LinkSimulacao
 			consulta={acompanhamento}
@@ -62,11 +64,15 @@ export default function MeuDia() {
 				briefing={briefing}
 				liberados={liberadosHoje}
 			/>
-			<Consultado consulta={pendencias} altura="30rem">
-				{(dados) => <Pendencias dados={dados} link={link} />}
-			</Consultado>
+			{falha && <Consultado consulta={falha}>{() => null}</Consultado>}
+			<PlanoDoDia />
+			{!pendencias.erro && (
+				<Consultado consulta={pendencias} altura="30rem">
+					{(dados) => <Pendencias dados={dados} link={link} />}
+				</Consultado>
+			)}
 			{/* Sem a lista de hoje, o caminho para a simulação continua na tela. */}
-			{!pendencias.dados && <div className="rodape-dia">{link}</div>}
+			{!pendencias.dados && !acompanhamento.erro && <div className="rodape-dia">{link}</div>}
 		</div>
 	);
 }
@@ -78,6 +84,8 @@ function LinkSimulacao({
 	consulta: Consulta<Acompanhamento>;
 	href: string;
 }) {
+	// O erro já está no aviso único da tela.
+	if (consulta.erro) return null;
 	return (
 		<Consultado consulta={consulta} altura="2.75rem">
 			{(dados) => {

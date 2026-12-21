@@ -10,10 +10,10 @@ export type ItemFaixa = {
   classe?: string
 }
 
-/** Os números principais de uma tela, lado a lado num cartão só. */
-export default function FaixaNumeros({ itens }: { itens: ItemFaixa[] }) {
+/** Os números principais de uma tela, lado a lado num cartão só; `dupla` põe dois por linha. */
+export default function FaixaNumeros({ itens, dupla }: { itens: ItemFaixa[]; dupla?: boolean }) {
   return (
-    <dl className="faixa-numeros">
+    <dl className={dupla ? 'faixa-numeros faixa-dupla' : 'faixa-numeros'}>
       {itens.map((item) => (
         <div key={item.id}>
           <dt>{item.rotulo}</dt>

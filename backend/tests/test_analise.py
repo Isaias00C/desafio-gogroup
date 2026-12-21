@@ -28,7 +28,6 @@ REGRAS = Regras(
     teto_por_dia=5000.0,
     limite_reembolso=30.0,
     limite_valor_em_risco=150.0,
-    excecoes_por_cliente=3,
     lotes_bloqueados=frozenset({("APC-1067", "L2607-B")}),
     impressora_com_falha="IMP-02",
 )
@@ -46,9 +45,9 @@ def caso(criar_pedido):
     return montar
 
 
-def codigos(excecao, confianca="alta", textos=(), regras=REGRAS, abertas=1, ja_reenviado=False, gasto=0.0, acao=""):
+def codigos(excecao, confianca="alta", textos=(), regras=REGRAS, ja_reenviado=False, gasto=0.0, acao=""):
     acao = excecao.decisao.acao if acao == "" else acao
-    pegou = travas.aplicar(excecao, acao, confianca, textos, regras, abertas, ja_reenviado, gasto)
+    pegou = travas.aplicar(excecao, acao, confianca, textos, regras, ja_reenviado, gasto)
     return [t.codigo for t in pegou]
 
 
@@ -93,7 +92,6 @@ def test_mensagem_nao_conta_no_teto(caso):
         ({}, {"textos": ["O cliente citou o PROCON."]}, "mencao_juridica"),
         ({}, {"textos": ["ok", "Vai ao Reclame  Aqui."]}, "mencao_juridica"),
         ({}, {"textos": ["Falou com a advogada."]}, "mencao_juridica"),
-        ({}, {"abertas": 3}, "cliente_com_varias_excecoes"),
         ({"status": "em_analise"}, {}, "em_analise"),
         ({"tipo": "vazamento_produto", "sku": "APC-1067", "lote": "L2607-B"}, {}, "lote_bloqueado"),
         ({"tipo": "atraso_entrega", "dias_atraso": 12}, {}, "so_atraso"),
@@ -106,7 +104,7 @@ def test_cada_protecao_manda_para_uma_pessoa(caso, campos, argumentos, esperado)
 
 
 def test_bordas_que_nao_travam(caso):
-    assert codigos(caso(), confianca="media", abertas=2) == []
+    assert codigos(caso(), confianca="media") == []
 
 
 def test_atraso_longo_sem_valor_a_recuperar_fica_com_o_time(caso):
@@ -127,7 +125,7 @@ def test_regras_invalidas_nao_deixam_nada_sair(caso):
 def test_a_tabela_de_limites_exige_os_dois_limites_novos():
     linhas = [
         "## Limites", "| Nome | Valor |", "| --- | --- |", "| limite_por_acao | R$ 60 |", "| teto_por_dia | R$ 5.000 |",
-        "| excecoes_por_cliente | 3 |", "| lote_bloqueado | APC-1067 L2607-B |", "| impressora_com_falha | IMP-02 |",
+        "| lote_bloqueado | APC-1067 L2607-B |", "| impressora_com_falha | IMP-02 |",
         "| limite_reembolso | R$ 30 |", "| valor_em_risco_para_pessoa | R$ 150 |",
     ]
     assert interpretar("\n".join(linhas)) == REGRAS
@@ -145,6 +143,8 @@ def resposta(**campos):
         "acao": "reenviar",
         "justificativa": "Reenviar resolve o problema.",
         "confianca": "alta",
+        "passar_para_pessoa": False,
+        "motivo_para_pessoa": "",
         "mensagem": {
             "destinatario": "cd",
             "assunto": "Pedido T1",
@@ -209,6 +209,58 @@ def test_uma_chamada_com_os_fatos_e_os_custos_e_so_as_opcoes_do_pedido(fila, con
     assert (guardada["acao"], guardada["reprovada"], guardada["concorda_com_regra"]) == ("reenviar", False, True)
     assert (guardada["provedor"], guardada["modelo"]) == ("groq", "modelo-de-teste")
     assert guardada["tokens"] == {"entrada": 900, "saida": 100}
+
+
+def test_a_complexidade_vem_com_o_motivo_e_sem_nivel_valido_nao_leva_motivo(fila, contexto):
+    com_motivo = resposta(complexidade="simples", motivo_da_complexidade="  Basta confirmar o endereço.  ")
+    sem_nivel = resposta(complexidade="muito", motivo_da_complexidade="Qualquer coisa.")
+
+    boa = Analises().analisar(por_id(fila)["T1"], contexto, Modelo(com_motivo))
+    ruim = Analises().analisar(por_id(fila)["T1"], contexto, Modelo(sem_nivel))
+
+    assert (boa["complexidade"], boa["motivo_da_complexidade"]) == ("simples", "Basta confirmar o endereço.")
+    assert (ruim["complexidade"], ruim["motivo_da_complexidade"], ruim["reprovada"]) == (None, None, False)
+    assert len(analise._limpa({**dict.fromkeys(analise.CAMPOS), "acao": "reenviar", "complexidade": "media",
+                               "motivo_da_complexidade": "x" * 500})["motivo_da_complexidade"]) == analise.MAXIMO_DO_MOTIVO
+
+
+def test_o_nivel_e_da_ia_e_o_codigo_so_desfaz_a_contradicao_com_os_sinais(fila, contexto):
+    def nivel(**campos):
+        modelo = Modelo(resposta(motivo_da_complexidade="x", **campos))
+        return Analises().analisar(por_id(fila)["T1"], contexto, modelo)
+
+    contradita = nivel(complexidade="simples", fatos_contraditorios=True)
+    assert (contradita["complexidade"], contradita["complexidade_ajustada"]) == ("complexa", True)
+    contato = nivel(complexidade="simples", precisa_contato_externo=True)
+    assert (contato["complexidade"], contato["complexidade_ajustada"]) == ("media", True)
+    # A IA pode pedir mais do que os sinais exigem, e sem sinais o nível dela vale.
+    assert nivel(complexidade="complexa", precisa_contato_externo=True)["complexidade_ajustada"] is False
+    sem_sinais = nivel(complexidade="media")
+    assert (sem_sinais["complexidade"], sem_sinais["fatos_contraditorios"]) == ("media", None)
+
+
+def test_a_correcao_diz_qual_campo_veio_errado():
+    erros = validar_analise_com({"confianca": ""})
+    assert any("confianca veio vazio" in e and "alta" in e for e in erros)
+    assert any("veio como 'tanto'" in e for e in validar_analise_com({"confianca": "tanto"}))
+
+
+def validar_analise_com(campos):
+    from agente.validacao import validar_analise
+
+    return validar_analise(campos, None, ["reenviar"], "", {})
+
+
+def test_as_excecoes_do_cliente_nao_contam_na_complexidade_e_o_motivo_e_pedido():
+    assert "motivo_da_complexidade" in analise.CAMPOS
+    assert "exceções abertas" not in analise.INSTRUCOES
+    assert analise.VERSAO >= 2
+
+
+def test_os_fatos_nao_levam_as_excecoes_abertas_do_cliente(fila, contexto):
+    texto = fatos_do_caso(por_id(fila)["T1"], contexto)
+
+    assert "xceções abertas" not in texto and "Cliente:" in texto
 
 
 def test_resposta_errada_ganha_uma_segunda_chance(fila, contexto):
@@ -404,7 +456,7 @@ def test_a_amostra_e_sempre_a_mesma_e_a_menor_e_o_comeco_da_maior(criar_pedido):
         for i in range(60)
     ]
     fila = montar_fila(pedidos, regras=REGRAS)
-    contexto = Contexto(REGRAS, {})
+    contexto = Contexto(REGRAS)
 
     vinte = [e.pedido.order_id for e in amostra(fila, 20, contexto)]
 
@@ -435,5 +487,5 @@ def test_o_relatorio_traz_o_resumo_e_os_campos_de_conferencia(fila, contexto):
 def test_os_fatos_de_uma_refacao_pedem_outra_impressora(criar_pedido):
     [excecao] = montar_fila([criar_pedido(tipo="falha_personalizacao", maquina="IMP-02")], regras=REGRAS)
 
-    assert "não da IMP-02" in fatos_do_caso(excecao, Contexto(REGRAS, {}))
+    assert "não da IMP-02" in fatos_do_caso(excecao, Contexto(REGRAS))
     assert analise.DESTINATARIO["refazer_personalizacao"] == "cd"

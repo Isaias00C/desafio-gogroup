@@ -9,12 +9,17 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 
 from agente import executor
+from agente.plano import VERSAO as VERSAO_DO_PLANO
+from agente.politica import VERSAO as VERSAO_DA_POLITICA
 from agente.validacao import DINHEIRO
 from repositories.execucoes_json import ArquivoDeExecucoes
-from services import fila_da_ia
+from repositories.plano_json import ArquivoDoPlano
+from repositories.politica_json import ArquivoDaPolitica
+from services import fila_da_ia, politica
 from services.analises import Analises, hoje_em_brasilia, montar_contexto
-from services.decisao import ROTULOS
+from services.decisao import rotulo_da_acao
 from services.fila import Excecao
+from services.premissas import PRECOS_POR_MILHAO
 from services.regras import Regras
 
 SEM_ANALISES: dict[str, dict] = {}
@@ -36,12 +41,20 @@ def _vista(excecao: Excecao, final: dict) -> dict:
         "situacao": SITUACOES[final["resultado"]],
         "como": final.get("como"),
         "acao": acao,
-        "acao_rotulo": ROTULOS[acao] if acao else None,
-        "acao_regra_rotulo": ROTULOS[excecao.decisao.acao],
+        "acao_rotulo": rotulo_da_acao(acao, excecao.pedido.tipo) if acao else None,
+        "origem": politica.ORIGEM if final.get("origem") == politica.ORIGEM else "individual",
+        "cuidados": [politica.CUIDADOS[c].rotulo for c in final.get("cuidados") or []],
+        "outra_impressora": "outra_impressora" in (final.get("cuidados") or []),
+        "custo_acao": final.get("custo_acao"),
+        "acao_regra_rotulo": rotulo_da_acao(excecao.decisao.acao, excecao.pedido.tipo),
         "concorda_com_regra": acao == excecao.decisao.acao if acao else None,
         "diagnostico": mostrar("diagnostico"),
         "justificativa": mostrar("justificativa"),
         "confianca": final.get("confianca"),
+        "complexidade": final.get("complexidade"),
+        "complexidade_motivo": final.get("motivo_da_complexidade"),
+        "motivo_para_pessoa": mostrar("motivo_para_pessoa"),
+        "consultas": [c["resumo"] for c in final.get("consultas") or []],
         "travas": [{c: t[c] for c in ("codigo", "rotulo", "valor", "limite")} for t in final["travas"]],
         "mensagem": {c: mensagem[c] for c in ("destinatario", "assunto", "texto")} if mensagem else None,
         "provedor": final.get("provedor"),
@@ -57,24 +70,47 @@ class AnalisesNaTela:
     def __init__(self) -> None:
         self._analises = Analises()
         self._execucoes = ArquivoDeExecucoes(executor.VERSAO)
+        self._plano = ArquivoDoPlano(VERSAO_DO_PLANO)
+        self._politica = ArquivoDaPolitica(VERSAO_DA_POLITICA)
         self._ultima: tuple | None = None  # (o que foi lido, o resultado)
-        self._fila: tuple | None = None  # (análises, fila da regra, regras, a fila que sai delas)
+        self._fila: tuple | None = None  # (análises, fila da regra, regras, plano, a fila que sai deles)
+
+    def custo_por_caso(self) -> float | None:
+        """Em US$, o que a IA gastou por caso decidido, ao preço do Haiku, mesmo no que saiu de graça pelo Groq."""
+        guardadas, da_politica = self._analises.guardadas(), self.politica()
+        usados = [g["tokens"] for g in guardadas.values() if g.get("tokens")]
+        decididos = len(usados)
+        if da_politica:
+            usados.append(da_politica["tokens"])
+            decididos = max(decididos, len(self._ultima[1]) if self._ultima else 0)
+        if not usados or not decididos:
+            return None
+        entrada, saida = PRECOS_POR_MILHAO["claude-haiku-5-5"]
+        return sum(t["entrada"] * entrada + t["saida"] * saida for t in usados) / decididos / 1_000_000
+
+    def politica(self) -> dict | None:
+        """A última política que a IA escreveu: decide os casos sem análise individual."""
+        return self._politica.ultima()
+
+    def plano(self) -> dict | None:
+        """O último plano do dia que a IA montou. Se ele ainda vale, quem diz é a fila."""
+        return self._plano.ultimo()
 
     def aplicar(self, fila: tuple[Excecao, ...], regras: Regras) -> tuple[Excecao, ...]:
         """A fila com as decisões da IA: a mesma tupla enquanto nada muda."""
-        vistas, feita = self.ler(fila, regras), self._fila
-        if feita and feita[0] is vistas and feita[1:3] == (fila, regras):
-            return feita[3]
-        nova = fila_da_ia.aplicar(fila, vistas, regras)
-        self._fila = (vistas, fila, regras, nova)
+        vistas, plano, feita = self.ler(fila, regras), self.plano(), self._fila
+        if feita and feita[0] is vistas and feita[1:4] == (fila, regras, plano):
+            return feita[4]
+        nova = fila_da_ia.aplicar(fila, vistas, regras, plano)
+        self._fila = (vistas, fila, regras, plano, nova)
         return nova
 
     def ler(self, fila: tuple[Excecao, ...], regras: Regras) -> dict[str, dict]:
-        guardadas = self._analises.guardadas()
-        if not guardadas:
+        guardadas, da_politica = self._analises.guardadas(), self.politica()
+        if not guardadas and not da_politica:
             return SEM_ANALISES
-        contexto = montar_contexto(fila, regras, self._execucoes)
-        lido = (guardadas, contexto.ja_reenviados, hoje_em_brasilia(), regras, fila)  # o teto é por dia
+        contexto = montar_contexto(fila, regras, self._execucoes, politica=da_politica)
+        lido = (guardadas, da_politica, contexto.ja_reenviados, hoje_em_brasilia(), regras, fila)  # o teto é por dia
         ultima = self._ultima
         if ultima and ultima[0][0] is guardadas and ultima[0][1:] == lido[1:]:
             return ultima[1]
@@ -104,13 +140,13 @@ def no_item(vista: dict | None) -> dict | None:
     """O que vai em cada item de lista."""
     if vista is None:
         return None
-    return {**{c: vista[c] for c in ("situacao", "confianca", "feito_em", "concorda_com_regra")}, "travas": _sem_valores(vista["travas"])}
+    return {**{c: vista[c] for c in ("situacao", "origem", "confianca", "feito_em", "concorda_com_regra")}, "travas": _sem_valores(vista["travas"])}
 
 
 def no_detalhe(vista: dict | None) -> dict | None:
     if vista is None:
         return None
-    return {c: valor for c, valor in vista.items() if c not in ("order_id", "como")}
+    return {c: valor for c, valor in vista.items() if c not in ("order_id", "como", "custo_acao", "outra_impressora")}
 
 
 def _reservado(texto: str | None) -> str | None:
@@ -130,7 +166,7 @@ def _mensagem_da_lista(mensagem: dict | None) -> dict | None:
 
 
 def _linha(vista: dict) -> dict:
-    campos = ("order_id", "acao", "acao_rotulo", "situacao", "como", "confianca", "feito_em", "envio")
+    campos = ("order_id", "origem", "cuidados", "acao", "acao_rotulo", "situacao", "como", "confianca", "feito_em", "envio")
     return {
         **{c: vista[c] for c in campos},
         "travas": _sem_valores(vista["travas"]),
@@ -166,6 +202,7 @@ def listar(
             "analisados": len(todas),
             "passou": por_situacao["passou"],
             "precisa_de_voce": por_situacao["precisa_de_voce"],
+            "pela_politica": sum(v["origem"] == politica.ORIGEM for v in todas),
         },
         "travas": [{"codigo": c, "rotulo": rotulos[c], "casos": n} for c, n in casos.most_common()],
         "itens": [_linha(v) for v in achadas[inicio : inicio + por_pagina]],

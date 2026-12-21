@@ -104,6 +104,17 @@ export function useApi<T>(caminho: string): Consulta<T> {
   }
 }
 
+/** As consultas que falharam, num aviso só: um texto e um "tentar de novo" para todas. Nula se nenhuma falhou. */
+export function falhaUnica(consultas: Consulta<unknown>[]): Consulta<unknown> | null {
+  const falhas = consultas.filter((c) => c.erro)
+  if (falhas.length === 0) return null
+  return {
+    erro: [...new Set(falhas.map((c) => c.erro))].join(' '),
+    carregando: false,
+    tentarDeNovo: () => falhas.forEach((c) => c.tentarDeNovo()),
+  }
+}
+
 /** Duas consultas de uma mesma parte da tela: um só carregando, um só erro e um só "tentar de novo". */
 export function juntar<A, B>(a: Consulta<A>, b: Consulta<B>): Consulta<[A, B]> {
   return {

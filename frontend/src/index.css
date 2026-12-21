@@ -765,7 +765,7 @@ ul.lista {
 .trio {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.75rem;
+  gap: 0.75rem 1.25rem;
   margin-top: 0.5rem;
 }
 
@@ -876,6 +876,58 @@ ul.lista {
   border: 1px solid var(--borda);
   border-radius: 12px;
   background: var(--superficie);
+}
+
+.faixa-dupla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.comparadas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+.comparadas figure {
+  margin: 0;
+}
+
+.comparadas figcaption {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
+.comparadas dl > div + div {
+  margin-top: 0.625rem;
+}
+
+.comparadas dt {
+  font-size: 0.8125rem;
+  color: var(--texto-fraco);
+}
+
+.comparadas dd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.comparada-trilho {
+  flex: 1;
+}
+
+.comparada-trilho span {
+  display: block;
+  height: 0.75rem;
+  border-radius: 0 4px 4px 0;
+}
+
+.comparadas strong {
+  min-width: 4rem;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .faixa-numeros dt,
@@ -1154,26 +1206,8 @@ ul.lista {
     margin-top: 0.25rem;
   }
 
-  .tabela-atendidos tbody tr {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'codigo codigo'
-      'acao acao'
-      'execucao execucao'
-      'situacao situacao';
-  }
-
-  .tabela-casos tbody .col-situacao {
-    grid-area: situacao;
-  }
-
   .tabela-casos tbody .col-execucao {
     grid-area: execucao;
-  }
-
-  .tabela-casos tbody .col-situacao::before {
-    content: 'Na simulação: ';
-    color: var(--texto-fraco);
   }
 
   .decisao {
@@ -1217,7 +1251,7 @@ ul.lista {
 
 @media (width > 52rem) {
   .tabela-abertas .col-fila {
-    width: 7%;
+    width: 6%;
   }
 
   .tabela-casos.tabela-abertas .col-codigo {
@@ -1225,11 +1259,15 @@ ul.lista {
   }
 
   .tabela-abertas .col-acao {
-    width: 22%;
+    width: 18%;
+  }
+
+  .tabela-abertas .col-esforco {
+    width: 9%;
   }
 
   .tabela-abertas .col-porque {
-    width: 21%;
+    width: 18%;
   }
 
   .tabela-abertas .col-ia {
@@ -1237,7 +1275,7 @@ ul.lista {
   }
 
   .tabela-casos.tabela-abertas .col-decisao {
-    width: 24%;
+    width: 22%;
   }
 }
 
@@ -1246,7 +1284,7 @@ ul.lista {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'fila codigo ia'
-      'acao acao acao'
+      'acao acao esforco'
       'porque porque porque'
       'decisao decisao decisao';
   }
@@ -1257,6 +1295,15 @@ ul.lista {
 
   .tabela-abertas tbody .col-porque {
     grid-area: porque;
+  }
+
+  .tabela-abertas tbody .col-esforco {
+    grid-area: esforco;
+  }
+
+  .tabela-abertas tbody .col-esforco::before {
+    content: 'Esforço: ';
+    color: var(--texto-fraco);
   }
 
   .tabela-abertas tbody .col-ia {
@@ -1308,6 +1355,15 @@ main > .tela {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+/* Os blocos do briefing já têm o espaço nos próprios parágrafos. */
+.tela section.bloco {
+  gap: 0;
+}
+
+.tela section.bloco > p.descricao {
+  margin-top: 0.5rem;
 }
 
 .tela section.cartao > .descricao {
@@ -1691,6 +1747,11 @@ main > .tela {
 .parte-do-tipo > span:last-child {
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+.parte-do-tipo small {
+  display: block;
+  white-space: normal;
 }
 
 /* Um todo dividido em partes */
@@ -2188,66 +2249,6 @@ html:has(.caso-aberto[open]) {
   color: var(--acento);
   font-weight: 600;
   cursor: pointer;
-}
-
-.legenda-analise {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
-  font-size: 0.875rem;
-}
-
-.analises {
-  border: 1px solid var(--borda);
-  border-radius: 12px;
-  background: var(--superficie);
-}
-
-.analises > li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
-}
-
-.analises > li + li {
-  border-top: 1px solid var(--borda);
-}
-
-.analises-caso {
-  display: flex;
-  flex: 0 1 13rem;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.125rem;
-}
-
-.analises-porque {
-  display: flex;
-  flex: 1 1 18rem;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.analises-porque .recolhido {
-  align-self: stretch;
-}
-
-.analises small {
-  color: var(--texto-fraco);
-}
-
-.analises .caso-mensagem small {
-  color: inherit;
-}
-
-.secao-agente {
-  padding-top: 1rem;
-  border-top: 1px solid var(--borda);
 }
 
 .caso-mensagem {

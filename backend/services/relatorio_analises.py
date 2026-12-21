@@ -35,6 +35,12 @@ def resumir(fechadas: Sequence[tuple[Excecao, dict]], falhas: int) -> list[str]:
         f"{_fracao([g['concorda_com_regra'] for e, g in decididos if len(e.opcoes) == 1])}.",
         "- IA igual à regra, com duas ou mais opções: "
         f"{_fracao([g['concorda_com_regra'] for e, g in decididos if len(e.opcoes) > 1])}.",
+        f"- Trocas em relação à regra: {_contagem(g['acao_regra'] + ' -> ' + g['acao'] for _, g in decididos if not g['concorda_com_regra'])}.",
+        f"- A IA passou para uma pessoa: {_fracao([bool(g.get('passar_para_pessoa')) for _, g in decididos])}.",
+        "- A IA consultou dados antes de decidir, com duas ou mais opções: "
+        f"{_fracao([bool(g.get('consultas')) for e, g in fechadas if len(e.opcoes) > 1])}. "
+        f"Consultas: {_contagem(c['consulta'] for g in registros for c in g.get('consultas') or [])}.",
+        f"- Esforço: {_contagem(g['complexidade'] for g in registros if g.get('complexidade'))}.",
         f"- Confiança: {_contagem(g['confianca'] for g in registros if g['confianca'])}.",
         f"- Casos com alguma resposta recusada pela conferência: {sum(bool(g['recusas']) for g in registros)}.",
         f"- Provedor e modelo: {_contagem(g['provedor'] + ' ' + g['modelo'] for g in registros)}.",
@@ -65,8 +71,13 @@ def _detalhe(e: Excecao, g: dict) -> list[str]:
         f"alarme falso {'-' if g['alarme_falso'] is None else 'sim' if g['alarme_falso'] else 'não'}.",
         f"- Resultado: {g['resultado']}" + (f" por {g['barrado_por']}" if g["barrado_por"] else f" ({g['como']})")
         + (f". Travas: {travas}." if travas else "."),
-        f"- {g['provedor']} {g['modelo']}: {g['tokens']['entrada']} + {g['tokens']['saida']} tokens.",
+        f"- Esforço: {g.get('complexidade') or '-'}" + (f" ({g['motivo_da_complexidade']})" if g.get("motivo_da_complexidade") else "") + ".",
+        f"- {g['provedor']} {g['modelo']}:{g['tokens']['entrada']} + {g['tokens']['saida']} tokens.",
     ]
+    if g.get("consultas"):
+        linhas.append("- Consultou: " + "; ".join(c["resumo"] for c in g["consultas"]) + ".")
+    if g.get("motivo_para_pessoa"):
+        linhas.append(f"- **Passou para uma pessoa:** {g['motivo_para_pessoa']}")
     if g["diagnostico"]:
         linhas += [f"- Diagnóstico: {g['diagnostico']}", f"- Justificativa: {g['justificativa']}"]
     if mensagem:

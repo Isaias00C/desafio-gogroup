@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ABAS, ABAS_ANTIGAS, PERFIS, primeiraAba } from './abas/lista.ts'
+import { ABAS, ABAS_ANTIGAS, ABAS_EM_RESULTADOS, PERFIS, primeiraAba } from './abas/lista.ts'
 import { useApi } from './api.ts'
 import Abas from './componentes/Abas.tsx'
 import AvisoRegras from './componentes/AvisoRegras.tsx'
@@ -24,7 +24,8 @@ export default function App() {
   // Sem aba na URL, fica a tela de escolha. O perfil é o da aba aberta.
   // A lista "Com o agente de IA" saiu de "Exceções em aberto" para "Exceções tratadas".
   const listaDoAgente = pedida === 'dia' && parametros.get('lista') === 'agente'
-  const atual = ABAS.find((aba) => aba.id === (linkAntigo ? 'dia' : listaDoAgente ? 'ia' : pedida))
+  const unida = pedida !== null && ABAS_EM_RESULTADOS.includes(pedida)
+  const atual = ABAS.find((aba) => aba.id === (linkAntigo ? 'dia' : listaDoAgente ? 'ia' : unida ? 'resultados' : pedida))
   const abas = ABAS.filter((aba) => aba.perfil === atual?.perfil)
   // Um perfil com uma tela só dispensa as abas.
   const comAbas = abas.length > 1
@@ -40,9 +41,13 @@ export default function App() {
     if (listaDoAgente) mudarUrl({ aba: 'ia', lista: null }, 'substituir')
   }, [listaDoAgente])
 
+  useEffect(() => {
+    if (unida) mudarUrl({ aba: 'resultados' }, 'substituir')
+  }, [unida])
+
   function abrir(id: string) {
     if (id === atual?.id) return
-    const daAba = ['pagina', 'pag_sim', 'pag_agente', 'lista', 'aprovacao', 'grupo', 'dia_teto', 'pag_lib', 'caso', 'trava', 'situacao', 'pag_ia']
+    const daAba = ['pagina', 'pag_sim', 'lista', 'aprovacao', 'grupo', 'dia_teto', 'pag_lib', 'caso', 'trava', 'quem', 'pag_ia', 'medida']
     mudarUrl({ ...Object.fromEntries(daAba.map((nome) => [nome, null])), aba: id })
   }
 

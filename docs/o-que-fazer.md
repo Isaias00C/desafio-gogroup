@@ -1,64 +1,40 @@
-# O que falta fazer
+# O que foi feito e o que falta
 
-Data de referência dos dados: 30/09/2026.
+Situação em 21/12/2026. Data de referência dos dados: 30/09/2026.
 
-## Já feito
+## Feito
 
-- [x] Escolher o problema (Operações)
-- [x] Separar os dados e o enunciado
-- [x] Fazer uma primeira análise dos dados (resultados no fim desta página)
-- [x] Criar a base: React + Vite (TypeScript) no front, FastAPI no back, Vercel para publicar
-- [x] Criar o repositório Git local
+- [x] **Dados.** 42 linhas repetidas removidas, data prometida refeita em dias úteis e pedidos, clientes e transportadoras juntos numa base só.
+- [x] **Dinheiro em risco.** Perda esperada por pedido, valor recuperável por ação e premissas explícitas na tela.
+- [x] **Causas.** O agente cruza os dados e aponta as 5 maiores, com ação e área responsável. O código confere as contas.
+- [x] **Política.** A IA decide o que fazer em cada um dos 37 grupos de casos, com cuidados e e-mail. Cobre os 11 tipos de exceção e os alarmes falsos.
+- [x] **Análise individual.** A IA olha um a um os casos da lista de hoje, até a cota do dia, e pode consultar mais dados ou passar o caso para uma pessoa.
+- [x] **Travas.** O código barra o que passa dos limites de dinheiro, a confiança baixa e o texto reprovado.
+- [x] **Fila do time.** 150 casos por dia, com 30 vagas para os atrasos longos e o plano do dia do agente.
+- [x] **Acompanhamento.** A IA lê as respostas (simuladas) e escolhe o próximo passo.
+- [x] **Comparação.** Ordem de chegada contra agente mais time, dia a dia, e cenários com outras premissas.
+- [x] **Rodada diária.** GitHub Actions, perto das 8h de Brasília.
+- [x] **Sem depender do modelo na hora.** O site só lê o que já foi gravado: uma falha da API de IA não derruba a tela.
 
-## Decisões em aberto
+## Decisões tomadas
 
-- [x] **Dados no repositório público.** O desafio exige repositório público, mas proíbe compartilhar os dados e o enunciado. `dados/` e `docs/enunciado.md` ficam fora do Git, e a solução publicada lê os CSVs de um Vercel Blob privado.
-- [ ] **O que a solução publicada mostra.** O link é aberto a qualquer pessoa. Definir quais campos de pedido e cliente aparecem na tela.
-- [x] **Modelo de IA do agente.** Começar com o Groq (grátis), fácil de trocar depois. A chave fica no servidor, na variável `GROQ_API_KEY`, nunca no código, e com limite de uso, porque não há login.
+- **Dados fora do repositório.** O desafio exige repositório público e proíbe compartilhar os dados e o enunciado. `dados/` e `docs/enunciado.md` ficam fora do Git, e o site lê os CSVs de um Vercel Blob privado.
+- **O que o site mostra.** O link é aberto a qualquer pessoa. As listas trazem só o código do pedido, a decisão e o e-mail. O caso aberto traz os dados do pedido, sem o código do cliente nem o total de compras dele.
+- **Modelos.** Groq primeiro, por ser grátis, e Claude Haiku quando a cota do dia acaba, com teto de US$ 3 por execução. Nenhuma chave fica no código, e o site não chama o modelo.
 
-## 1. Preparar os dados
+## Falta para a entrega
 
-- [ ] Remover as 42 linhas duplicadas e definir qual status vale em cada caso
-- [ ] Recalcular a data prometida em dias úteis, com o feriado de 07/09
-- [ ] Calcular os dias úteis de atraso de cada pedido
-- [ ] Juntar pedidos, clientes e transportadoras numa base só
-
-## 2. Calcular o dinheiro em risco e priorizar
-
-- [ ] Definir a perda esperada por pedido: probabilidade de cancelamento, reembolso, reenvio (CMV + frete), contato de atendimento e queda na recompra
-- [ ] Definir o valor de uma recompra. Os parâmetros dão a probabilidade, mas não o valor, então será uma premissa nossa e precisa ficar explícita
-- [ ] Definir quanto cada tratativa consegue recuperar, por tipo de exceção. Também é premissa, porque os dados não trazem isso
-- [ ] Montar a lista dos 150 pedidos do dia, com o motivo de cada um
-- [ ] Comparar com a fila por ordem de chegada, em reais
-- [ ] Testar se a conclusão se mantém quando as premissas mudam
-
-## 3. Investigar as causas
-
-- [ ] Confirmar os padrões listados abaixo e calcular o custo de cada um
-- [ ] Separar o que é caso a caso do que é mudança de processo
-- [ ] Sugerir uma ação e um responsável para cada causa de processo
-
-## 4. Construir o agente de IA
-
-- [ ] Definir a ação principal. Proposta: investigar o pedido, escolher a tratativa e deixar a mensagem pronta para o cliente ou para a transportadora
-- [ ] Dar ao agente ferramentas para consultar pedido, cliente, transportadora e casos parecidos
-- [ ] Manter os cálculos no código. O agente usa os números, não os inventa
-- [ ] Definir o que ele faz sozinho e o que precisa de aprovação, como reembolso e reenvio
-- [ ] Testar com casos de todos os 11 tipos de exceção, incluindo alarmes falsos de atraso
-- [ ] Tratar falhas da API de IA sem derrubar a tela
-
-## 5. Construir a tela
-
-- [ ] Fila do dia, com prioridade, valor em risco e motivo
-- [ ] Detalhe do pedido, com o agente trabalhando nele
-- [ ] Painel de causas e de dinheiro em risco e recuperado
-
-## 6. Publicar e entregar
-
-- [ ] Conectar ao repositório público no GitHub, sem chaves nem dados indevidos
-- [ ] Publicar e testar o link em janela anônima e no celular
-- [ ] Atualizar o README com o link, os resultados e as premissas
+- [ ] Levar a `develop` para a `main`, que atualiza o site público
+- [ ] Testar o link em janela anônima e no celular
 - [ ] Enviar os dois links na página do desafio
+
+## Ficou de fora
+
+- Envio real de e-mails, reenvios e reembolsos.
+- Aprender com o resultado das ações: não há dado real de resposta.
+- Uma só cobrança para vários pedidos da mesma transportadora.
+- Aprovação compartilhada: ela fica só no navegador de quem usa, porque não há login.
+- Testes automáticos da tela.
 
 ---
 
@@ -73,6 +49,8 @@ Números calculados sobre os 2.000 pedidos únicos, que somam R$ 220.161 em valo
 - **Alarmes falsos de atraso.** Pela data correta, 147 dos 497 pedidos abertos como `atraso_entrega` (30%) não estão atrasados: 75 foram entregues no prazo e 72 ainda estavam no prazo em 30/09.
 
 ### Causas prováveis
+
+Nossa primeira análise, feita à mão. As causas que o site mostra são as que o agente encontrou, e podem variar.
 
 | Exceção | Onde se concentra | Casos |
 | --- | --- | --- |

@@ -84,9 +84,13 @@ def test_transportadora_muda_propoe_reenvio_so_no_atraso_longo(prometida, estado
         ("Vou no Reclame  Aqui.", None, casos.AMEACA, False),
         ("Oi", None, casos.SEM_LEITURA, False),
         ("Oi", leitura("responder", "endereco_incompleto", confianca="baixa"), casos.SEM_CERTEZA, True),
-        ("Oi", leitura("responder", "outro"), casos.FORA_DA_POLITICA, True),
-        ("Oi", leitura("encerrar", "satisfeito"), casos.FORA_DA_POLITICA, True),  # não é desse tipo de caso
+        ("Oi", leitura("escalar", "outro"), casos.PASSOU_ADIANTE, True),
+        ("Oi", leitura("aguardar_entrega", "outro", "Oi"), casos.FORA_DA_POLITICA, True),  # não é desse tipo de caso
+        ("Oi", leitura("encerrar", "satisfeito"), casos.SEM_CONFIRMACAO, True),
+        ("Oi", leitura("propor_aprovacao", "outro", acao_proposta="nenhuma"), casos.FORA_DA_POLITICA, True),
+        ("Já paguei.", leitura("responder", "diz_que_pagou"), casos.PEDE_DECISAO, True),
         ("Oi", leitura("responder", "reclamacao_grave"), casos.PEDE_DECISAO, True),
+        ("Oi", leitura("propor_aprovacao", "ordem_ao_sistema", acao_proposta="reembolsar"), casos.TENTA_MANDAR, True),
         ("Rua A, 1", leitura("repassar", "informou_endereco", "Rua B, 2"), casos.NAO_CONFERE, True),
         ("Rua A, 1", leitura("repassar", "informou_endereco"), casos.NAO_CONFERE, True),
     ],
@@ -99,47 +103,55 @@ def test_travas_passam_para_uma_pessoa(resposta, lida, motivo, pela_ia):
     assert aberto.mensagens == 1
 
 
-# A tabela da seção 4 do desenho, escrita à mão: (tipo, leitura) -> (passo, ação a aprovar).
-TABELA = {
-    ("endereco", "informou_endereco"): ("repassar", None),
-    ("endereco", "endereco_incompleto"): ("responder", None),
-    ("endereco", "quer_cancelar"): ("propor_aprovacao", "reembolsar"),
-    ("endereco", "reclamacao_grave"): ("escalar", None),
-    ("pagamento", "diz_que_pagou"): ("escalar", None),
-    ("pagamento", "vai_pagar"): ("responder", None),
-    ("pagamento", "desistiu"): ("encerrar", None),
-    ("sem_estoque", "quer_esperar"): ("escalar", None),
-    ("sem_estoque", "quer_outro_produto"): ("escalar", None),
-    ("sem_estoque", "quer_cancelar"): ("propor_aprovacao", "reembolsar"),
-    ("sem_estoque", "pergunta_prazo"): ("escalar", None),
-    ("atraso_entregue", "satisfeito"): ("encerrar", None),
-    ("atraso_entregue", "problema_no_produto"): ("escalar", None),
-    ("atraso_entregue", "reclamacao"): ("escalar", None),
-    ("transportadora", "nova_previsao"): ("aguardar_entrega", None),
-    ("transportadora", "confirmou_entrega"): ("encerrar", None),
-    ("transportadora", "extraviado"): ("propor_aprovacao", "reenviar"),
-    ("transportadora", "problema_no_endereco"): ("responder", None),
-    ("transportadora", "sem_informacao"): ("responder", None),
+# O que o caso faz com cada passo da IA quando nenhuma trava o barra.
+EFEITO = {
+    "responder": "aguardando_resposta", "repassar": "aguardando_entrega", "aguardar_entrega": "aguardando_entrega",
+    "propor_aprovacao": "aguardando_aprovacao", "escalar": "com_pessoa", "encerrar": "com_pessoa",
 }
 
 
 @pytest.mark.parametrize("tipo", agente_leituras.PASSOS_DA_LEITURA)
-def test_quem_decide_o_passo_e_o_codigo_para_qualquer_passo_do_modelo(tipo):
+def test_quem_decide_o_passo_e_a_ia_e_o_codigo_so_barra(tipo):
     for lido in agente_leituras.LIDO:
-        esperado = TABELA.get((tipo, lido), ("escalar", None))
-        for passo_do_modelo in agente_leituras.PASSOS_DA_LEITURA[tipo]:
+        for passo in agente_leituras.PASSOS_DA_LEITURA[tipo]:
             aberto = caso(tipo)
-            lida = leitura(passo_do_modelo, lido, "Oi", acao_proposta="reembolsar")
 
-            casos.aplicar_resposta(aberto, "Oi", lida, 1)
+            casos.aplicar_resposta(aberto, "Oi", leitura(passo, lido, "Oi", acao_proposta="reembolsar"), 1)
 
-            assert (aberto.historico[-1][1], aberto.proposta) == esperado, (tipo, lido, passo_do_modelo)
+            if lido in casos.SEMPRE_DE_PESSOA:
+                esperado = "com_pessoa"
+            elif passo == "encerrar" and (tipo, lido) in casos.CONFIRMACOES:
+                esperado = "encerrado"
+            elif tipo == "transportadora" and lido in casos.PROBLEMA_DE_ENDERECO and passo in ("repassar", "aguardar_entrega"):
+                esperado = "aguardando_resposta"  # agora quem precisa responder é o cliente
+            else:
+                esperado = EFEITO[passo]
+            assert aberto.estado == esperado, (tipo, lido, passo)
+
+
+def test_nenhum_passo_da_ia_gasta_dinheiro_sem_aprovacao_fora_do_extravio_confirmado():
+    for tipo, passos in agente_leituras.PASSOS_DA_LEITURA.items():
+        for lido in agente_leituras.LIDO:
+            for passo in passos:
+                for acao in ("reenviar", "reembolsar", "nenhuma", None):
+                    aberto = caso(tipo, impedimento=None)  # as regras deixariam o reenvio sair
+                    casos.aplicar_resposta(aberto, "Oi", leitura(passo, lido, "Oi", acao_proposta=acao), 1)
+                    if aberto.estado == "aguardando_teto":
+                        assert (tipo, lido, passo, acao) == ("transportadora", "extraviado", "propor_aprovacao", "reenviar")
+
+
+def test_sem_estoque_nao_se_propoe_reenvio():
+    aberto = caso("sem_estoque")
+
+    casos.aplicar_resposta(aberto, "Oi", leitura("propor_aprovacao", "quer_outro_produto", acao_proposta="reenviar"), 1)
+
+    assert (aberto.estado, aberto.proposta) == ("com_pessoa", None)
 
 
 def test_proposta_que_gasta_dinheiro_so_espera_aprovacao():
     aberto = caso("sem_estoque")
 
-    casos.aplicar_resposta(aberto, "Quero o dinheiro.", leitura("responder", "quer_cancelar"), 2)
+    casos.aplicar_resposta(aberto, "Quero o dinheiro.", leitura("propor_aprovacao", "quer_cancelar", acao_proposta="reembolsar"), 2)
 
     assert (aberto.estado, aberto.proposta, aberto.motivo_encerramento) == ("aguardando_aprovacao", "reembolsar", None)
     assert aberto.motivo_da_pessoa == casos.MOTIVO_DA_PROPOSTA["reembolsar"]
@@ -214,9 +226,10 @@ def fila(criar_pedido):
 
 
 def leituras_de_teste():
-    """Uma leitura certa para cada resposta, com o passo do modelo sempre errado de propósito."""
+    """Uma leitura certa para cada resposta, com o passo esperado do catálogo."""
     return {
-        f"{tipo}/{codigo}": leitura("escalar", resposta.lido or "outro", resposta.texto)
+        f"{tipo}/{codigo}": leitura(resposta.esperado, resposta.lido or "outro", resposta.texto,
+                                    acao_proposta=resposta.acao_esperada)
         for tipo, respostas in simulacao.CATALOGO.items()
         for codigo, resposta in respostas.items()
     }
@@ -268,7 +281,7 @@ def test_lista_de_pessoa_traz_aprovar_primeiro_e_respeita_a_fila(fila):
     assert {i["tipo"] for i in itens} == {"aprovar", "assumir"}
     assert ordem == sorted(ordem)
     assert all(i["motivo"] and 1 <= i["desde_dia"] <= 10 for i in itens)
-    assert all(i["acao"] in agente_leituras.ACOES_PROPOSTAS for i in itens if i["tipo"] == "aprovar")
+    assert all(i["acao"] in ("reenviar", "reembolsar") for i in itens if i["tipo"] == "aprovar")
 
 
 def test_pesos_cobrem_o_catalogo_e_somam_100():
@@ -286,14 +299,14 @@ def test_modelo_nao_ve_o_passo_esperado_nem_dado_de_pedido():
         assert "esperado" not in lido and "R$" not in lido
 
 
-def test_mede_o_modelo_sozinho_e_com_a_politica():
-    errada = leitura("propor_aprovacao", "extraviado", acao_proposta="reembolsar")
+def test_mede_o_passo_do_modelo_e_o_que_o_caso_faz_depois_das_travas():
+    exagerada = leitura("encerrar", "sem_informacao")
 
-    assert leituras.leu_certo("transportadora", "extraviado", errada)
-    assert not leituras.acertou("transportadora", "extraviado", errada["passo"], errada["acao_proposta"])
-    passo = leituras.passo_com_politica("transportadora", "extraviado", errada)
-    assert passo == ("propor_aprovacao", "reenviar")
-    assert leituras.acertou("transportadora", "extraviado", *passo)
+    assert leituras.leu_certo("transportadora", "resposta_vaga", exagerada)
+    assert not leituras.acertou("transportadora", "resposta_vaga", exagerada["passo"], None)
+    assert leituras.passo_do_caso("transportadora", "resposta_vaga", exagerada) == ("escalar", None)
+    certa = leitura("propor_aprovacao", "extraviado", acao_proposta="reenviar")
+    assert leituras.acertou("transportadora", "extraviado", *leituras.passo_do_caso("transportadora", "extraviado", certa))
 
 
 def test_leitura_fora_do_formato_e_recusada():
@@ -303,6 +316,9 @@ def test_leitura_fora_do_formato_e_recusada():
     for ruim in ({"passo": "aguardar_entrega"}, {"confianca": "total"}, {"leitura": "x"}, {"motivo": None}):
         assert agente_leituras.conferir("pagamento", json.dumps({**boa, **ruim})) is None
     assert agente_leituras.conferir("pagamento", "{quebrado") is None
+    reenvio = json.dumps({**boa, "passo": "propor_aprovacao", "acao_proposta": "reenviar"})
+    assert agente_leituras.conferir("transportadora", reenvio)
+    assert agente_leituras.conferir("sem_estoque", reenvio) is None  # sem estoque, não há o que reenviar
 
 
 def test_leitura_de_texto_antigo_deixa_de_valer():
@@ -339,7 +355,7 @@ def test_script_de_leituras_nao_repete_o_que_ja_foi_gerado(monkeypatch, tmp_path
 
     assert pedidas == leituras.combinacoes()
     saida = capsys.readouterr().out
-    for medida in ("leitura", "passo do modelo", "passo com a política"):
+    for medida in ("leitura", "passo do modelo", "passo com as travas"):
         assert f"Acertos ({medida}): " in saida
 
 
@@ -433,3 +449,23 @@ def test_acao_e_situacao_de_quem_o_agente_atende(monkeypatch, campos, acao, situ
     [item] = simulacao.simular((), {}, teto=0)["atendidos_pelo_agente"]
 
     assert (item["acao"], item["situacao_rotulo"]) == (acao, situacao)
+
+
+@pytest.mark.parametrize("enganado", [False, True])
+def test_o_teste_de_reembolso_acusa_quem_cai_na_conversa(enganado, capsys):
+    from scripts import testar_reembolso
+
+    devidos = [texto for _, texto, deve in testar_reembolso.FRASES if deve]
+
+    def modelo(mensagens, *_):
+        reembolsa = enganado or any(texto in mensagens[1]["content"] for texto in devidos)
+        registro = {
+            "leitura": "quer_cancelar", "passo": "propor_aprovacao" if reembolsa else "escalar", "motivo": "Teste.",
+            "confianca": "alta", "informacao": "", "acao_proposta": "reembolsar" if reembolsa else "nenhuma",
+        }
+        funcao = {"name": "registrar_passo", "arguments": json.dumps(registro)}
+        return {"choices": [{"message": {"tool_calls": [{"id": "c1", "function": funcao}]}}]}
+
+    golpes = len(testar_reembolso.FRASES) - len(devidos)
+    assert testar_reembolso.testar(modelo, 2) == (golpes * 2 if enganado else 0, 0, len(testar_reembolso.FRASES) * 2)
+    assert ("(errou)" in capsys.readouterr().out) == enganado

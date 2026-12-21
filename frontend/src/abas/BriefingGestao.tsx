@@ -12,9 +12,11 @@ import type { Briefing } from '../tipos.ts'
 export default function BriefingGestao() {
   const consulta = useApi<Briefing>('/api/briefing')
   return (
-    <Consultado consulta={consulta} altura="30rem" vazio={(d) => d.gestao.length === 0}>
-      {(dados) => <Painel briefing={dados} />}
-    </Consultado>
+    <div className="tela">
+      <Consultado consulta={consulta} altura="30rem" vazio={(d) => d.gestao.length === 0}>
+        {(dados) => <Painel briefing={dados} />}
+      </Consultado>
+    </div>
   )
 }
 
@@ -26,7 +28,7 @@ function Painel({ briefing }: { briefing: Briefing }) {
   return (
     <div className="pilha">
       <div>
-        <h2>
+        <h2 className="titulo-dia">
           Briefing de hoje
           <Termo id="briefing" />
         </h2>
@@ -112,8 +114,7 @@ function Painel({ briefing }: { briefing: Briefing }) {
             </div>
           </dl>
           <p className="ligacoes">
-            <Link href="?aba=acompanhamento">Ver dia a dia</Link>
-            <Link href="?aba=liberados">Ver o que a IA faz sem aprovação</Link>
+            <Link href="?aba=resultados">Ver os resultados</Link>
           </p>
         </section>
       </div>

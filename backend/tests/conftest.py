@@ -47,7 +47,7 @@ def criar_pedido() -> Callable[..., Pedido]:
 @pytest.fixture
 def sem_liberacao(monkeypatch):
     """Nada sai sem aprovação: para testar fila, reserva e revisão da IA separadas das regras de gasto."""
-    regras = Regras(excecoes_por_cliente=3)  # limite e teto zerados
+    regras = Regras()  # limite e teto zerados
     monkeypatch.setattr("services.fila.carregar_regras", lambda: regras)
 
 

@@ -1,10 +1,14 @@
 """A rodada diária da IA: analisa o que falta, aplica as travas e registra o envio simulado.
 
 Uso: uv run python -m scripts.rodada [--blob] [--maximo N]
-Primeiro os casos da lista de hoje, depois o resto da fila, até a cota do provedor. Pula o que já foi
-feito. Sem `--blob`, usa a pasta dos dados; com ele, lê os pedidos e lê e grava as análises no Vercel
-Blob, de onde o site publicado lê. O que aparece no terminal é público (GitHub Actions): só contagens,
-nunca dado de pedido.
+Antes, investiga os padrões das exceções e escreve a política, se os dados mudaram, e monta o plano do dia.
+A política já decide a fila inteira. Depois, a IA olha um a um só a lista que o time trata hoje e o que tiver ficado
+sem diretriz, até a cota do provedor. No fim, refaz o plano com o que sobrou para o time. Pula o que
+já foi feito.
+
+Sem `--blob`, usa a pasta dos dados; com ele, lê os pedidos e lê e grava as análises no Vercel Blob, de
+onde o site publicado lê. O que aparece no terminal é público (GitHub Actions): só contagens, nunca
+dado de pedido.
 """
 
 import argparse
@@ -16,13 +20,18 @@ from datetime import UTC, datetime
 
 from agente import analise
 from agente.laco import Conversar
+from agente.politica import VERSAO as VERSAO_DA_POLITICA
 from agente.provedores import PROVEDORES, FalhaDoModelo, SemChave, tem_chave
 from agente.ritmo import Ritmo
 from agente.roteador import Roteador
 from repositories.andamento_json import Andamento
 from repositories.armazenamento import ArquivoIndisponivel, ler_do_blob, pasta_da_ia, usa_blob
+from repositories.politica_json import ArquivoDaPolitica
 from repositories.rodada_json import ArquivoDaRodada
 from scripts.analisar_pedidos import ESFORCO, FOLGA_DE_ESPERAS, analisar_lote
+from scripts.escrever_politica import escrever
+from scripts.investigar_padroes import investigar
+from scripts.planejar_dia import planejar_sem_parar
 from services.analises import Analises, Contexto, montar_contexto
 from services.analises_na_tela import AnalisesNaTela
 from services.fila import Excecao, dependem_de_pessoa, montar_fila
@@ -36,24 +45,29 @@ VARIAVEIS_DO_BLOB = ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN")
 
 
 def escolher(fila: Sequence[Excecao], contexto: Contexto, analises: Analises) -> list[Excecao]:
-    """O que falta analisar: a lista de hoje na ordem dela e depois o resto, por prioridade."""
-    hoje = dependem_de_pessoa(AnalisesNaTela().aplicar(tuple(fila), contexto.regras))  # a de /api/pendencias
-    na_lista = {e.pedido.order_id for e in hoje}
-    resto = sorted((e for e in fila if e.pedido.order_id not in na_lista), key=lambda e: e.ordem_valor)
+    """O que merece um olhar individual: a lista de hoje na ordem dela e depois o que ainda não tem decisão da IA.
+
+    O resto já está decidido pela política. Sem política, é a fila inteira.
+    """
+    leitor = AnalisesNaTela()
+    hoje = dependem_de_pessoa(leitor.aplicar(tuple(fila), contexto.regras))  # a de /api/pendencias
+    fora = leitor.ler(tuple(fila), contexto.regras).keys() | {e.pedido.order_id for e in hoje}
+    resto = sorted((e for e in fila if e.pedido.order_id not in fora), key=lambda e: e.ordem_valor)
     return analises.pendentes([*hoje, *resto], contexto)
 
 
 def rodar(conversar: Conversar, no_blob: bool, maximo: int | None = None) -> tuple[int, Exception | None, bool]:
     """Quantos analisou, o erro que parou a rodada e se ainda ficaram casos sem análise."""
-    pedidos, _ = carregar()
+    pedidos, rotas = carregar()
     fila = tuple(montar_fila(pedidos))
-    contexto = montar_contexto(fila, carregar_regras())
+    politica = ArquivoDaPolitica(VERSAO_DA_POLITICA, no_blob).ultima()
+    contexto = montar_contexto(fila, carregar_regras(), rotas=rotas, politica=politica)
     if contexto.regras.problema:
         print("Regras inválidas: tudo vai para uma pessoa.")
     analises = Analises(gravar_no_blob=no_blob)
     pendentes = escolher(fila, contexto, analises)
     casos = pendentes[:maximo]
-    ritmo = Ritmo(maximo_de_chamadas=len(casos) * analise.TENTATIVAS + FOLGA_DE_ESPERAS, conversar=conversar)
+    ritmo = Ritmo(maximo_de_chamadas=len(casos) * analise.MAXIMO_DE_CHAMADAS + FOLGA_DE_ESPERAS, conversar=conversar)
     try:
         feitos, parada = analisar_lote(
             casos, analises, contexto, ritmo, detalhar=False, andamento=Andamento(no_blob and len(casos) <= MAXIMO_COM_ANDAMENTO)
@@ -64,6 +78,29 @@ def rodar(conversar: Conversar, no_blob: bool, maximo: int | None = None) -> tup
     quando = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     ArquivoDaRodada(no_blob).registrar(quando, feitos)
     return feitos, parada, feitos < len(pendentes)
+
+
+def investigar_padroes(conversar: Conversar, no_blob: bool) -> None:
+    """Antes das análises, que gastam a cota até o fim. Uma falha aqui não para a rodada."""
+    try:
+        feitos = investigar(carregar()[0], conversar, no_blob)
+    except Exception as erro:  # o log é público: só o tipo
+        print(f"A investigação de padrões falhou: {type(erro).__name__}")
+        return
+    if feitos is not None:
+        print(f"Investigação: {feitos} padrões.")
+
+
+def escrever_politica(conversar: Conversar, no_blob: bool) -> None:
+    """Vem depois das causas, que formam os grupos. Uma falha aqui não para a rodada: vale a política anterior."""
+    try:
+        nova = escrever(conversar, no_blob)
+    except Exception as erro:  # o log é público: só o tipo
+        print(f"A política falhou: {type(erro).__name__}")
+        return
+    if nova is not None:
+        print(f"Política: {len(nova['diretrizes'])} diretrizes, {len(nova['mantidas'])} mantidas da anterior, "
+              f"{len(nova['sem_diretriz'])} grupos sem diretriz.")
 
 
 def preparar_ambiente(no_blob: bool) -> None:
@@ -98,7 +135,14 @@ def main(argumentos_da_linha: Sequence[str] | None = None) -> int:
             print("A rodada falhou: falta a chave do provedor (GROQ_API_KEY).")
             return 1
         maximo = None if opcoes.maximo is None else max(0, opcoes.maximo)
-        feitos, parada, sobrou = rodar(Roteador(esforco=ESFORCO), opcoes.blob, maximo)
+        conversar = Roteador(esforco=ESFORCO)
+        if maximo != 0:
+            investigar_padroes(conversar, opcoes.blob)
+            escrever_politica(conversar, opcoes.blob)
+            planejar_sem_parar(conversar, opcoes.blob)
+        feitos, parada, sobrou = rodar(conversar, opcoes.blob, maximo)
+        if feitos:
+            planejar_sem_parar(conversar, opcoes.blob)
     except (ArquivoIndisponivel, DadosIndisponiveis) as erro:
         print(f"A rodada falhou: {erro}")
         return 1

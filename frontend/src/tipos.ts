@@ -106,6 +106,8 @@ export type Trava = TravaCurta & { valor: number | null; limite: number | null }
  */
 export type AnaliseResumida = {
   situacao: SituacaoAnalise
+  /** De onde veio a decisão: a política do grupo ou uma análise só deste caso. */
+  origem?: 'politica' | 'individual'
   confianca: Confianca | null
   feito_em: string
   /** Nulo quando a resposta da IA não passou na conferência. */
@@ -123,6 +125,15 @@ export type AnaliseIA = Omit<AnaliseResumida, 'travas'> & {
   acao_regra_rotulo: string
   diagnostico: string | null
   justificativa: string | null
+  /** O esforço que a IA deu ao caso e, em uma frase, por quê. */
+  complexidade?: 'simples' | 'media' | 'complexa' | null
+  complexidade_motivo?: string | null
+  /** O que muda na ação para o problema não se repetir. */
+  cuidados?: string[]
+  /** Por que a IA preferiu passar o caso. Nulo quando ela decidiu sozinha. */
+  motivo_para_pessoa?: string | null
+  /** O que ela consultou antes de decidir, além dos fatos do pedido. */
+  consultas?: string[]
   travas: Trava[]
   mensagem: MensagemPronta | null
   provedor: string | null
@@ -134,12 +145,14 @@ export type Analises = {
   total: number
   pagina: number
   por_pagina: number
-  contagem: { analisados: number; passou: number; precisa_de_voce: number }
+  contagem: { analisados: number; passou: number; precisa_de_voce: number; pela_politica?: number }
   /** Ausente ou nula: a API não informa quando a IA rodou. */
   ultima_rodada?: { quando: string; analisados_na_rodada: number } | null
   travas: (TravaCurta & { casos: number })[]
   itens: {
     order_id: string
+    origem?: 'politica' | 'individual'
+    cuidados?: string[]
     acao: string | null
     acao_rotulo: string | null
     situacao: SituacaoAnalise
@@ -191,8 +204,14 @@ export type Pendencia = {
   regra: string
   outra_impressora: boolean
   reserva_atraso: boolean
+  /** Entrou na lista de hoje pelo plano do agente. */
+  do_plano?: boolean
   /** Nula enquanto o agente de investigação não passou pelo pedido. */
   revisao_ia: { concorda: boolean; confianca: 'alta' | 'media' | 'baixa' } | null
+  /** O trabalho que o caso dá; os simples vêm antes. Nulo no que a IA ainda não analisou. */
+  complexidade?: 'simples' | 'media' | 'complexa' | null
+  /** `estimativa`: análise antiga, classificada pelo código. */
+  complexidade_origem?: 'ia' | 'estimativa' | null
 }
 
 export type Pendencias = {
@@ -239,9 +258,7 @@ export type DetalheCaso = {
     entregue: boolean
   }
   cliente: {
-    customer_id: string
     n_pedidos: number
-    receita_acumulada: number
     alto_valor: boolean
     receita_alto_valor: number
     /** Contando esta. */
@@ -270,7 +287,6 @@ export type DetalheCaso = {
     custo_acao: number
     limite_por_acao: number
     teto_por_dia: number
-    excecoes_por_cliente: number
   }
   opcoes: { acao: string; rotulo: string; custo: number; valor_recuperavel: number; escolhida: boolean }[]
   outras_excecoes: {
@@ -423,47 +439,132 @@ export type Decisoes = {
   origem: Record<Origem, number>
 }
 
-export type PontoCurva = {
-  dia: number
-  pedidos: number
-  nossa_fila: number
-  ordem_chegada: number
-  nossa_fila_com_envio: number
+type Lados = { regra: number; regra_com_cuidados: number }
+
+export type GrupoDaPolitica = {
+  codigo: string
+  rotulo: string
+  casos: number
+  valor_em_risco: number
+  tem_causa: boolean
+  /** Nula: a IA não decidiu este grupo, e os casos dele aguardam. */
+  diretriz: {
+    acao_rotulo: string
+    /** Até este valor pago, reembolsa em vez da ação do grupo. */
+    reembolsar_ate: number | null
+    reembolsos: number
+    cuidados: string[]
+    quem: 'agente' | 'pessoa'
+    confianca: Confianca
+    motivo: string
+    mensagens: { acao_rotulo: string; destinatario: string; assunto: string; texto: string }[]
+  } | null
+  resolvidos?: number
+  para_pessoa?: number
+  individuais?: number
 }
 
-type Resultado = { tratativas: number; recuperavel: number }
-
-export type Impacto = {
-  comparacao: { ordem: 'chegada' | 'nossa'; rotulo: string; sem_envio: Resultado; com_envio: Resultado }[]
-  curva: PontoCurva[]
-  hoje_por_tipo: { tipo: string; rotulo: string; nossa_fila: number; ordem_chegada: number }[]
-  cenarios: {
-    nome: string
-    descricao: string
-    nossa_fila: number
-    ordem_chegada: number
-    ganho: number
-    nossa_fila_com_envio: number
-    ordem_chegada_com_envio: number
-  }[]
+/** `GET /api/politica`: o que a IA decidiu para cada grupo e a comparação com a regra. */
+export type Politica = {
+  politica: {
+    feito_em: string
+    modelo: string | null
+    provedor: string | null
+    simulacoes: number
+    custo_usd: number
+    diretrizes: number
+  } | null
+  grupos: GrupoDaPolitica[]
+  placar: {
+    /** `chance` de 0 a 1: de o mesmo problema se repetir num reenvio sem cuidado. */
+    faixas: ({ chance: number; ia: number } & Lados)[]
+    ganha_a_partir_de: Record<keyof Lados, number | null>
+    sujeitos_a_repetir: { ia: number } & Lados
+    acoes_diferentes: number
+    com_cuidado: number
+    cobertos: number
+    total: number
+  } | null
 }
 
+/** `GET /api/corrida`: os totais de cada dia são acumulados. */
+export type Corrida = {
+  capacidade_dia: number
+  /** Todas as exceções: `casos` mais `encerrados`. */
+  total: number
+  /** Alarmes falsos que o agente confirmou, fora da fila. */
+  encerrados: number
+  /** Os que estão na fila. */
+  casos: number
+  do_agente: number
+  do_time: number
+  analisados: number
+  dias_chegada: number
+  dias_agente: number
+  atrasos_longos: number
+  clientes_alto_valor: number
+  /** O mesmo gasto nos dois lados. */
+  custo_acoes: number
+  lados: Record<
+    'chegada' | 'agente',
+    {
+      horas_time: number
+      espera_media_dias: number
+      atrasos_longos_dia1: number
+      alto_valor_dia1: number
+      /** Estimativa; nula sem nenhuma análise para medir. */
+      custo_ia_usd: number | null
+    }
+  >
+  /** De 0 a 1, no dia em que cada caso é tratado. */
+  chance_media: Record<'chegada' | 'agente', number>
+  dias: ({ dia: number } & Record<
+    'chegada' | 'agente',
+    { tratados: number; recuperado: number; perdido: number; restam: number; em_risco: number }
+  >)[]
+}
+
+/** Uma das maiores causas que o agente apontou. As contagens são do código; os três textos, da IA. */
 export type Causa = {
   codigo: string
+  /** O recorte, como "Impressora: IMP-02". */
   titulo: string
+  /** O tipo de exceção. */
   excecao: string
   casos: number
   total: number
   percentual: number
+  percentual_nos_outros: number
   valor_em_risco: number
-  tratamento: 'processo' | 'caso_a_caso'
+  explicacao: string
   acao: string
   responsavel: string
 }
 
 export type Causas = {
+  /** Até cinco, na ordem que o agente registrou (a primeira é a principal). Vazia enquanto ele não investigou. */
   causas: Causa[]
-  resumo: Record<Causa['tratamento'], { quantidade: number; valor_em_risco: number }>
+  resumo: Record<'causas' | 'resto', { quantidade: number; valor_em_risco: number }>
+  /** Nula enquanto o agente não investigou. */
+  investigacao: { feito_em: string; consultas: number } | null
+}
+
+/** `GET /api/plano`: como o agente dividiu as vagas do dia. `plano` nulo: vale a ordem padrão. */
+export type PlanoDoDia = {
+  capacidade_dia: number
+  /** Vagas de hoje que a reserva dos atrasos longos usou. */
+  reserva_atraso: number
+  plano: {
+    resumo: string
+    feito_em: string
+    modelo: string | null
+    simulacoes: number
+    /** Na ordem de ataque. */
+    frentes: { grupo: string; rotulo: string; vagas: number; motivo: string; recuperavel: number }[]
+    /** O dia inteiro do time, com a reserva. */
+    recuperavel: number
+    recuperavel_padrao: number
+  } | null
 }
 
 export type Premissas = {

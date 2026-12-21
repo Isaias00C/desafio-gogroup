@@ -13,17 +13,21 @@ import re
 from collections.abc import Sequence
 
 from agente import analise
+from agente.politica import VERSAO as VERSAO_DA_POLITICA
 from agente.provedores import FalhaDoModelo, LimiteAtingido, SemChave, estimar_tokens
 from agente.ritmo import CotaDoScript, Ritmo
 from agente.roteador import ESCOLHAS, Roteador
 from repositories import uso_do_modelo
 from repositories.andamento_json import Andamento
 from repositories.armazenamento import pasta_da_ia
+from repositories.politica_json import ArquivoDaPolitica
+from scripts.planejar_dia import descrever, planejar_sem_parar
 from services import relatorio_analises
 from services.analises import Analises, Contexto, amostra, fatos_do_caso, montar_contexto
 from services.analises_na_tela import AnalisesNaTela
 from services.fila import Excecao, dependem_de_pessoa, montar_fila
 from services.pedidos import carregar
+from services.politica import ORIGEM
 from services.premissas import COTA_DO_GROQ
 from services.regras import carregar_regras
 from utils.ambiente import carregar_env
@@ -36,17 +40,20 @@ FALHAS_SEGUIDAS = 5  # uma falha isolada não para o lote; várias em seguida, s
 
 def medir(casos: Sequence[Excecao], contexto: Contexto) -> list[str]:
     """Estima se o lote cabe na cota do dia do Groq, sem chamar o modelo."""
-    entradas = [estimar_tokens(*analise.montar_pedido(e, fatos_do_caso(e, contexto))) for e in casos]
+    entradas = [estimar_tokens(*analise.montar_pedido(e, fatos_do_caso(e, contexto), contexto.operacao)) for e in casos]
     if not entradas:
         return ["Nada pendente para medir."]
-    total = sum(entradas) + SAIDA_ESTIMADA * len(entradas)
+    # Opções quase empatadas pedem uma consulta: mais uma chamada, com a entrada de novo.
+    com_consulta = [n for n, e in zip(entradas, casos, strict=True) if analise.opcoes_proximas(e)]
+    previstas = len(entradas) + len(com_consulta)
+    total = sum(entradas) + sum(com_consulta) + SAIDA_ESTIMADA * previstas
     chamadas, tokens = uso_do_modelo.ler_hoje()
-    cabe = total + tokens <= COTA_DO_GROQ["tokens_por_dia"] and len(entradas) + chamadas <= COTA_DO_GROQ["chamadas_por_dia"]
+    cabe = total + tokens <= COTA_DO_GROQ["tokens_por_dia"] and previstas + chamadas <= COTA_DO_GROQ["chamadas_por_dia"]
     return [
         f"{len(entradas)} casos pendentes. Entrada por caso: média {sum(entradas) // len(entradas)}, "
         f"máxima {max(entradas)} tokens (estimativa a 4 caracteres por token).",
-        f"Total estimado: {total} tokens, com {SAIDA_ESTIMADA} de saída por caso, em {len(entradas)} chamadas "
-        f"(até {len(entradas) * analise.TENTATIVAS} se todas precisarem da segunda chance).",
+        f"Total estimado: {total} tokens, com {SAIDA_ESTIMADA} de saída por chamada, em ao menos {previstas} chamadas "
+        f"(até {len(entradas) * analise.MAXIMO_DE_CHAMADAS}, se a IA consultar mais dados ou precisar corrigir).",
         f"Cota grátis: {COTA_DO_GROQ['tokens_por_dia']} tokens e {COTA_DO_GROQ['chamadas_por_dia']} chamadas por "
         f"dia; a aplicação já usou hoje {tokens} e {chamadas}. {'Cabe' if cabe else 'Não cabe'} num dia.",
         f"Pelo limite de {COTA_DO_GROQ['tokens_por_minuto']} tokens por minuto, leva uns "
@@ -55,13 +62,13 @@ def medir(casos: Sequence[Excecao], contexto: Contexto) -> list[str]:
 
 
 def escolher(
-    fila: Sequence[Excecao], maximo: int, contexto: Contexto, analises: Analises, hoje: bool
+    fila: Sequence[Excecao], maximo: int, contexto: Contexto, analises: Analises, hoje: bool, reprovadas: bool = False
 ) -> list[Excecao]:
     """O que falta analisar: na amostra de `maximo`, ou os `maximo` próximos da lista de hoje."""
     if not hoje:
-        return analises.pendentes(amostra(fila, maximo, contexto), contexto)
+        return analises.pendentes(amostra(fila, maximo, contexto), contexto, reprovadas)
     lista = dependem_de_pessoa(AnalisesNaTela().aplicar(tuple(fila), contexto.regras))  # a de /api/pendencias
-    return analises.pendentes(lista, contexto)[: max(0, maximo)]
+    return analises.pendentes(lista, contexto, reprovadas)[: max(0, maximo)]
 
 
 def motivo_da_parada(erro: Exception) -> str:
@@ -123,6 +130,9 @@ def main() -> None:
     argumentos = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     argumentos.add_argument("--maximo", type=int, default=50, help="tamanho da amostra, ou novos casos com --hoje")
     argumentos.add_argument("--hoje", action="store_true", help="analisa a lista de hoje, não a amostra")
+    argumentos.add_argument(
+        "--refazer-reprovadas", action="store_true", help="analisa de novo o que a conferência reprovou"
+    )
     argumentos.add_argument("--provedor", choices=ESCOLHAS, help="vale mais que LLM_PROVEDOR")
     argumentos.add_argument("--rotulo", default="", help="sufixo dos arquivos, para comparar modelos")
     argumentos.add_argument("--medir", action="store_true", help="só estima o tamanho, sem chamar o modelo")
@@ -133,11 +143,12 @@ def main() -> None:
     carregar_env()
     for nome in ("BLOB_STORE_ID", "BLOB_READ_WRITE_TOKEN"):
         os.environ.pop(nome, None)
-    pedidos, _ = carregar()
+    pedidos, rotas = carregar()
     fila = tuple(montar_fila(pedidos))
-    contexto = montar_contexto(fila, carregar_regras())
+    politica = ArquivoDaPolitica(VERSAO_DA_POLITICA).ultima()
+    contexto = montar_contexto(fila, carregar_regras(), rotas=rotas, politica=politica)
     analises = Analises(opcoes.rotulo)
-    pendentes = escolher(fila, opcoes.maximo, contexto, analises, opcoes.hoje)
+    pendentes = escolher(fila, opcoes.maximo, contexto, analises, opcoes.hoje, opcoes.refazer_reprovadas)
 
     print("\n".join(medir(pendentes, contexto)))
     if opcoes.medir:
@@ -145,18 +156,23 @@ def main() -> None:
     if contexto.regras.problema:
         print(f"Regras inválidas, tudo vai para uma pessoa: {contexto.regras.problema}")
     roteador = Roteador(opcoes.provedor, esforco=ESFORCO)
-    ritmo = Ritmo(maximo_de_chamadas=len(pendentes) * analise.TENTATIVAS + FOLGA_DE_ESPERAS, conversar=roteador)
+    ritmo = Ritmo(maximo_de_chamadas=len(pendentes) * analise.MAXIMO_DE_CHAMADAS + FOLGA_DE_ESPERAS, conversar=roteador)
 
     feitos, _ = analisar_lote(pendentes, analises, contexto, ritmo)
 
     # Com rótulo é comparação de modelos: o site não lê, então não há o que registrar.
-    fechadas = analises.fechar(fila, contexto, registrar_envios=not opcoes.rotulo)
+    todas = analises.fechar(fila, contexto, registrar_envios=not opcoes.rotulo)
+    fechadas = [(e, final) for e, final in todas if final.get("origem") != ORIGEM]  # o relatório é das individuais
     falhas = len(analises.falhas())
     sufixo = f"_{opcoes.rotulo}" if opcoes.rotulo else ""
     relatorio = pasta_da_ia() / f"relatorio_analises{sufixo}.md"
     relatorio.write_text(relatorio_analises.montar(fechadas, falhas), encoding="utf-8")
     print(f"\n{feitos} analisados agora.")
     print("\n".join(relatorio_analises.resumir(fechadas, falhas)))
+    # Com rótulo é comparação de modelos: o plano do site não muda.
+    feito = None if opcoes.rotulo else planejar_sem_parar(roteador, no_blob=False, detalhar=True)
+    if feito:
+        print("\n".join(descrever(feito)))
     print(ritmo.relatorio())
     print(f"Relatório: {relatorio.resolve()}")
 

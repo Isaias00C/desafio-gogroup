@@ -4,8 +4,7 @@
 executa o que foi liberado aqui, ou passa o caso para uma pessoa.
 """
 
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 
 from services.pedidos import Pedido
@@ -19,7 +18,6 @@ ACOES_LIBERAVEIS = frozenset({"reenviar", "refazer_personalizacao"})  # reembols
 MOTIVOS = {
     "regras_indisponiveis": "As regras não puderam ser lidas: nada que gaste dinheiro sai sozinho.",
     "reembolso": "Reembolso é sempre decidido por uma pessoa.",
-    "cliente_com_varias_excecoes": "O cliente tem várias exceções abertas.",
     "em_analise": "Uma pessoa já está cuidando do pedido.",
     "lote_bloqueado": "O lote está bloqueado: reenviar poderia repetir o problema.",
     "so_atraso": "Só há atraso ou rastreio parado, sem prova de extravio.",
@@ -31,19 +29,12 @@ MOTIVOS = {
 }
 
 
-def excecoes_abertas(pedidos: Iterable[Pedido]) -> Counter[str]:
-    """Quantas exceções cada cliente tem na fila, sem os alarmes falsos."""
-    return Counter(p.customer_id for p in pedidos if not p.alarme_falso)
-
-
-def impedimento(pedido: Pedido, opcao: Opcao, abertas: int, regras: Regras) -> str | None:
+def impedimento(pedido: Pedido, opcao: Opcao, regras: Regras) -> str | None:
     """O código da regra que manda uma ação que gasta dinheiro para uma pessoa. None: sai sozinha."""
     if opcao.acao not in ACOES_LIBERAVEIS:
         return "reembolso"
     if regras.problema:
         return "regras_indisponiveis"
-    if abertas >= regras.excecoes_por_cliente:
-        return "cliente_com_varias_excecoes"
     if pedido.status == "em_analise":
         return "em_analise"
     if pedido.tipo == "vazamento_produto" and (pedido.sku, pedido.lote) in regras.lotes_bloqueados:
@@ -59,12 +50,12 @@ def impedimento(pedido: Pedido, opcao: Opcao, abertas: int, regras: Regras) -> s
 
 
 def reenvio_confirmado(
-    pedido: Pedido, excecoes_de_recompra: int, abertas: int, p: Premissas, regras: Regras
+    pedido: Pedido, excecoes_de_recompra: int, p: Premissas, regras: Regras
 ) -> tuple[Opcao, str | None]:
     """O reenvio quando a transportadora dá a carga como extraviada: o pedido passa a valer como extravio."""
     perdido = replace(pedido, tipo="extravio")
     opcao = avaliar_acao(perdido, calcular_risco(perdido, excecoes_de_recompra, p), "reenviar", p)
-    return opcao, impedimento(perdido, opcao, abertas, regras)
+    return opcao, impedimento(perdido, opcao, regras)
 
 
 def outra_impressora(pedido: Pedido, acao: str, regras: Regras) -> bool:

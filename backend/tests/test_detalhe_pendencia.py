@@ -120,10 +120,8 @@ def test_formato_de_um_caso_de_aprovar(fila):
         "dias_atraso": 0,
         "entregue": False,
     }
-    assert corpo["cliente"] == {
-        "customer_id": "K",
+    assert corpo["cliente"] == {  # sem customer_id nem total de compras: o link é público
         "n_pedidos": 4,
-        "receita_acumulada": 2000.0,
         "alto_valor": True,
         "receita_alto_valor": 1500.0,
         "excecoes_abertas": 3,
@@ -206,14 +204,13 @@ def test_por_que_ficou_com_uma_pessoa(fila):
     corpo = detalhe("B")["por_que_pessoa"]
     regras = carregar_regras()
 
-    assert corpo["regra"] == "cliente_com_varias_excecoes"
-    assert corpo["rotulo"] == MOTIVOS["cliente_com_varias_excecoes"]
+    assert corpo["regra"] == "acima_do_limite"
+    assert corpo["rotulo"] == MOTIVOS["acima_do_limite"]
     assert corpo["motivo"].endswith("A ação gasta dinheiro e precisa de aprovação.")
-    assert MOTIVOS["cliente_com_varias_excecoes"] in corpo["motivo"]
+    assert MOTIVOS["acima_do_limite"] in corpo["motivo"]
     assert corpo["custo_acao"] == pytest.approx(0.24 * 150 + 10)  # o reenvio custa o CMV do valor mais o frete
-    assert (corpo["limite_por_acao"], corpo["teto_por_dia"], corpo["excecoes_por_cliente"]) == (
-        regras.limite_por_acao, regras.teto_por_dia, regras.excecoes_por_cliente,
-    )
+    assert (corpo["limite_por_acao"], corpo["teto_por_dia"]) == (regras.limite_por_acao, regras.teto_por_dia)
+    assert "excecoes_por_cliente" not in corpo
     assert detalhe("Y")["por_que_pessoa"]["regra"] == "acima_do_limite"
 
 

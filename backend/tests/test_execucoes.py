@@ -15,7 +15,7 @@ from services.execucoes import Execucoes, candidatos, tarefa_de
 from services.fila import montar_fila
 from services.regras import Regras
 from services.simulacao import paginar_casos
-REGRAS = Regras(limite_por_acao=60.0, teto_por_dia=5000.0, excecoes_por_cliente=3)
+REGRAS = Regras(limite_por_acao=60.0, teto_por_dia=5000.0)
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def test_so_entra_o_que_a_regra_libera_para_hoje_do_maior_valor_para_o_menor(fil
 
 def test_o_que_ficou_para_outro_dia_do_teto_nao_e_executado(criar_pedido):
     pedidos = [criar_pedido(order_id=f"R{n}", customer_id=f"C{n}", tipo="extravio", valor=80.0) for n in range(3)]
-    um_por_dia = Regras(limite_por_acao=60.0, teto_por_dia=40.0, excecoes_por_cliente=3)
+    um_por_dia = Regras(limite_por_acao=60.0, teto_por_dia=40.0)
     fila = montar_fila(pedidos, regras=um_por_dia)
 
     assert sorted(e.dia_liberacao for e in fila if e.liberado) == [1, 2, 3]

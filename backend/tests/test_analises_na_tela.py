@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
+from agente import analise
 from main import app, obter_analises, obter_investigacoes, obter_operacao
 from repositories.analises_json import ArquivoDeAnalises
 from scripts.analisar_pedidos import escolher
@@ -60,6 +61,8 @@ def gravar(fila, order_id, **campos):
         "acao": excecao.decisao.acao,
         "justificativa": "É a ação indicada para o caso.",
         "confianca": "alta",
+        "passar_para_pessoa": False,
+        "motivo_para_pessoa": "",
         "mensagem": {"destinatario": destinatario, "assunto": f"Pedido {order_id}", "texto": texto},
         **campos,
     }
@@ -75,7 +78,7 @@ def gravar(fila, order_id, **campos):
 
 def adulterar(order_id, **campos):
     """Como uma resposta aceita antes de a conferência ficar mais exigente."""
-    arquivo = ArquivoDeAnalises(1)
+    arquivo = ArquivoDeAnalises(analise.VERSAO)
     arquivo.guardar(order_id, {**arquivo.ler()[order_id], **campos})
 
 
@@ -87,7 +90,7 @@ def test_sem_arquivo_tudo_vazio(fila):
     assert buscar("/api/acompanhamento/casos")["analisados_ia"] == 0
     assert buscar("/api/analises") == {
         "total": 0, "pagina": 1, "por_pagina": 50,
-        "contagem": {"analisados": 0, "passou": 0, "precisa_de_voce": 0}, "travas": [], "itens": [],
+        "contagem": {"analisados": 0, "passou": 0, "precisa_de_voce": 0, "pela_politica": 0}, "travas": [], "itens": [],
         "ultima_rodada": None,
     }
 
@@ -119,7 +122,7 @@ def test_a_analise_manda_na_fila_e_nos_totais(fila):
     assert (sugestao["origem"], sugestao["mensagem"]["destinatario"]) == ("ia", "cd")
     assert [r["codigo"] for r in buscar("/api/resumo")["automacao"]["por_regra"]].count("risco_alto") == 1
     item = next(i for i in buscar("/api/pendencias")["itens"] if i["order_id"] == "T2")["analise_ia"]
-    assert set(item) == {"situacao", "confianca", "feito_em", "concorda_com_regra", "travas"}
+    assert set(item) == {"situacao", "origem", "confianca", "feito_em", "concorda_com_regra", "travas"}
     assert item["concorda_com_regra"] is True
     assert (item["situacao"], item["confianca"]) == ("precisa_de_voce", "alta")
     assert {"risco_alto", "acima_do_limite"} <= {t["codigo"] for t in item["travas"]}
@@ -128,7 +131,8 @@ def test_a_analise_manda_na_fila_e_nos_totais(fila):
     detalhe = buscar("/api/pendencias/T2")["analise_ia"]
     assert set(detalhe) == {
         "situacao", "acao", "acao_rotulo", "concorda_com_regra", "diagnostico", "justificativa", "confianca",
-        "travas", "mensagem", "provedor", "modelo", "feito_em", "envio", "acao_regra_rotulo",
+        "travas", "mensagem", "provedor", "modelo", "feito_em", "envio", "acao_regra_rotulo", "complexidade",
+        "complexidade_motivo", "motivo_para_pessoa", "consultas", "origem", "cuidados",
     }
     assert detalhe["acao_regra_rotulo"] == ROTULOS[por_id(fila)["T2"].decisao.acao]
     assert detalhe["concorda_com_regra"] and detalhe["mensagem"]["destinatario"] == "cd"
@@ -143,7 +147,7 @@ def test_a_rota_das_analises_filtra_os_itens_e_conta_o_conjunto_inteiro(fila):
     passou = buscar("/api/analises", situacao="passou")
     por_trava = buscar("/api/analises", trava="acima_do_limite", por_pagina=1)
 
-    assert tudo["contagem"] == {"analisados": 2, "passou": 1, "precisa_de_voce": 1}
+    assert tudo["contagem"] == {"analisados": 2, "passou": 1, "precisa_de_voce": 1, "pela_politica": 0}
     assert (passou["total"], passou["contagem"]) == (1, tudo["contagem"])
     assert [(i["order_id"], i["como"]) for i in passou["itens"]] == [("T3", "mensagem")]
     assert por_trava["total"] == 1 and por_trava["travas"] == tudo["travas"]
@@ -151,7 +155,7 @@ def test_a_rota_das_analises_filtra_os_itens_e_conta_o_conjunto_inteiro(fila):
     [item] = por_trava["itens"]
     assert set(item) == {
         "order_id", "acao", "acao_rotulo", "situacao", "como", "confianca", "feito_em", "travas", "justificativa",
-        "mensagem", "envio",
+        "mensagem", "envio", "origem", "cuidados",
     }
     assert item["order_id"] == "T2" and "SEGREDO" not in json.dumps(tudo)
 

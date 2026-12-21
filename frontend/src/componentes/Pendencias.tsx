@@ -28,11 +28,16 @@ function PorQue({ caso }: { caso: Linha }) {
       </span>
     )
   }
-  return caso.reserva_atraso ? (
-    <span className="etiqueta etiqueta-reserva">Atraso longo</span>
-  ) : (
-    <span className="etiqueta etiqueta-neutra">Maior valor</span>
-  )
+  if (caso.reserva_atraso) return <span className="etiqueta etiqueta-reserva">Atraso longo</span>
+  return <span className="etiqueta etiqueta-neutra">{caso.do_plano ? 'Plano do agente' : 'Maior valor'}</span>
+}
+
+const ESFORCOS = { simples: 'Simples', media: 'Médio', complexa: 'Complexo' }
+
+/** O asterisco marca a estimativa do código, nas análises feitas antes de a IA classificar. */
+function esforco({ complexidade, complexidade_origem }: Linha) {
+  if (!complexidade) return '—'
+  return ESFORCOS[complexidade] + (complexidade_origem === 'estimativa' ? '*' : '')
 }
 
 /** O que a IA achou da ação da regra. */
@@ -56,16 +61,26 @@ const colunas: Coluna<Linha>[] = [
   },
   { id: 'acao', titulo: 'Ação', celula: (c) => c.acao_rotulo },
   {
+    id: 'esforco',
+    titulo: (
+      <>
+        Esforço
+        <Termo id="esforco" />
+      </>
+    ),
+    celula: esforco,
+  },
+  {
     id: 'porque',
     titulo: (
       <>
-        Por que
+        Motivo da permanência na lista
         <Termo id="porQue" />
       </>
     ),
     celula: (c) => <PorQue caso={c} />,
   },
-  { id: 'ia', titulo: 'IA', celula: opiniao },
+  { id: 'ia', titulo: 'Revisão do agente', celula: opiniao },
   {
     id: 'decisao',
     titulo: 'Decisão',

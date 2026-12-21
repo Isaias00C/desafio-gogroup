@@ -1,11 +1,17 @@
-"""Onde as exceções se concentram. Cada pedido cai em exatamente uma causa."""
+"""As causas das exceções.
 
-from collections.abc import Callable, Sequence
+`analisar_causas` mostra as maiores, que o agente de IA aponta (ver `agente.padroes`). `DE_PROCESSO` não
+alimenta mais a aba: serve só ao aviso por pedido (`alerta_do_pedido`) que entra na análise de cada caso.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from services import padroes
 from services.fila import Excecao
 from services.pedidos import Pedido
 from services.risco import provavel_extravio
+from utils import rotulos
 
 NORDESTE = frozenset({"AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"})
 
@@ -98,38 +104,6 @@ DE_PROCESSO = [
 ]
 
 
-def _sem_padrao(codigo: str, tipo: str, excecao: str, acao: str) -> Causa:
-    return Causa(
-        codigo=codigo,
-        titulo=f"{excecao}, sem causa dominante",
-        excecao=excecao,
-        universo=lambda p: p.tipo == tipo,
-        padrao=lambda p: True,
-        acao=acao,
-        responsavel="Atendimento",
-    )
-
-
-CASO_A_CASO = [
-    _sem_padrao(
-        "devolucao", "devolvido_transportadora", "Devolvido pela transportadora",
-        "Confirmar o endereço e reenviar",
-    ),
-    _sem_padrao("pagamento", "pagamento_pendente", "Pagamento pendente", "Lembrar o cliente do pagamento"),
-    _sem_padrao("endereco", "endereco_divergente", "Endereço divergente", "Confirmar o endereço com o cliente"),
-    _sem_padrao("extravio", "extravio", "Extravio", "Reenviar e cobrar a transportadora"),
-    Causa(
-        codigo="fora_dos_padroes",
-        titulo="Demais casos, fora das causas de processo",
-        excecao="Tipos que têm uma causa de processo",
-        universo=lambda p: any(causa.universo(p) for causa in DE_PROCESSO),
-        padrao=lambda p: not any(causa.inclui(p) for causa in DE_PROCESSO),
-        acao="Tratar cada pedido conforme a posição na fila",
-        responsavel="Atendimento",
-    ),
-]
-
-
 def causa_do_pedido(pedido: Pedido) -> Causa | None:
     """Só causas de processo: as demais não explicam o que aconteceu."""
     return next((causa for causa in DE_PROCESSO if causa.inclui(pedido)), None)
@@ -146,39 +120,52 @@ def alerta_do_pedido(pedido: Pedido) -> str | None:
     return " ".join(avisos) or None
 
 
-def analisar_causas(fila: Sequence[Excecao]) -> dict:
-    processo = _medir_grupo(DE_PROCESSO, "processo", fila)
-    caso_a_caso = _medir_grupo(CASO_A_CASO, "caso_a_caso", fila)
+def analisar_causas(fila: Sequence[Excecao], guardada: Mapping | None) -> dict:
+    """As maiores causas que o agente apontou, medidas na fila de agora.
+
+    O agente escolhe o recorte e escreve os textos; o código conta e soma o valor em risco. A ordem é a que o agente registrou.
+    Só entra o que ainda se concentra, e cada pedido conta em uma causa só. Sem investigação, não há causa.
+    """
+    total = _somar(list(fila))
+    causas, usados = [], set()
+    pedidos = [e.pedido for e in fila]
+    risco = {e.pedido.order_id: e.risco.total for e in fila}
+    for padrao in (guardada or {}).get("padroes", []):
+        medida = padroes.medir(pedidos, padrao["tipo"], padrao["filtros"])
+        ids = {p.order_id for p in padroes.membros(pedidos, padrao["tipo"], padrao["filtros"])}
+        if not padroes.concentra(medida) or ids & usados:
+            continue
+        usados |= ids
+        causas.append({
+            "codigo": _codigo(padrao),
+            "titulo": ", ".join(f"{padroes.DIMENSOES[d]}: {v}" for d, v in padrao["filtros"].items()),
+            "excecao": rotulos.TIPOS[padrao["tipo"]],
+            **medida,
+            "valor_em_risco": round(sum(risco[i] for i in ids), 2),
+            **{campo: padrao[campo] for campo in padroes.TAMANHOS},
+        })
+    causas = causas[: padroes.MAXIMO_DE_PADROES]  # a ordem é a do agente: o código não reordena
+    nas_causas = {"quantidade": sum(c["casos"] for c in causas), "valor_em_risco": _soma(c["valor_em_risco"] for c in causas)}
     return {
-        "causas": processo + caso_a_caso,
-        "resumo": {"processo": _somar(processo), "caso_a_caso": _somar(caso_a_caso)},
+        "causas": causas,
+        "resumo": {
+            "causas": nas_causas,
+            "resto": {
+                "quantidade": total["quantidade"] - nas_causas["quantidade"],
+                "valor_em_risco": round(total["valor_em_risco"] - nas_causas["valor_em_risco"], 2),
+            },
+        },
+        "investigacao": {"feito_em": guardada["feito_em"], "consultas": guardada["consultas"]} if guardada else None,
     }
 
 
-def _medir_grupo(causas: list[Causa], tratamento: str, fila: Sequence[Excecao]) -> list[dict]:
-    medidas = [_medir(causa, tratamento, fila) for causa in causas]
-    return sorted(medidas, key=lambda medida: -medida["valor_em_risco"])
+def _codigo(padrao: Mapping) -> str:
+    return "|".join([padrao["tipo"], *(f"{d}={v}" for d, v in sorted(padrao["filtros"].items()))])
 
 
-def _medir(causa: Causa, tratamento: str, fila: Sequence[Excecao]) -> dict:
-    casos = [e for e in fila if causa.inclui(e.pedido)]
-    total = sum(causa.universo(e.pedido) for e in fila)
-    return {
-        "codigo": causa.codigo,
-        "titulo": causa.titulo,
-        "excecao": causa.excecao,
-        "casos": len(casos),
-        "total": total,
-        "percentual": round(100 * len(casos) / total, 1) if total else 0.0,
-        "valor_em_risco": round(sum(e.risco.total for e in casos), 2),
-        "tratamento": tratamento,
-        "acao": causa.acao,
-        "responsavel": causa.responsavel,
-    }
+def _soma(valores) -> float:
+    return round(sum(valores), 2)
 
 
-def _somar(medidas: list[dict]) -> dict[str, float]:
-    return {
-        "quantidade": sum(m["casos"] for m in medidas),
-        "valor_em_risco": round(sum(m["valor_em_risco"] for m in medidas), 2),
-    }
+def _somar(fila: list[Excecao]) -> dict:
+    return {"quantidade": len(fila), "valor_em_risco": _soma(e.risco.total for e in fila)}

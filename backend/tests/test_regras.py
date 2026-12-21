@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agente import instrucoes
-from main import app, fila_com_ia, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
+from main import app, fila_da_ia, fila_da_regra, obter_investigacoes, obter_operacao
 from repositories import regras_md
 from services import casos, envio_automatico, liberacao, premissas, respostas, simulacao
 from services import fila as modulo_fila
@@ -23,7 +23,6 @@ REGRAS = Regras(
     teto_por_dia=5000.0,
     limite_reembolso=30.0,
     limite_valor_em_risco=150.0,
-    excecoes_por_cliente=3,
     lotes_bloqueados=frozenset({("APC-1067", "L2607-B")}),
     impressora_com_falha="IMP-02",
 )
@@ -38,7 +37,6 @@ Explicação.
 | teto_por_dia | R$ 5.000 | b |
 | limite_reembolso | R$ 30 | b |
 | valor_em_risco_para_pessoa | R$ 150 | b |
-| excecoes_por_cliente | 3 | c |
 | lote_bloqueado | APC-1067 L2607-B | d |
 | impressora_com_falha | IMP-02 | e |
 
@@ -71,7 +69,6 @@ def usar(fila):
     fila = tuple(fila)
     app.dependency_overrides[obter_operacao] = lambda: Operacao(fila, {})
     app.dependency_overrides[fila_da_ia] = fila_da_regra  # sem a camada da IA
-    app.dependency_overrides[fila_com_ia] = fila_da_regra
     obter_investigacoes.cache_clear()
     return fila
 
@@ -94,8 +91,6 @@ def test_le_so_a_tabela_da_secao_limites():
         ("R$ 60 |", "R$ -60 |", "limite_por_acao"),
         ("R$ 5.000", "R$ 5000,5", "teto_por_dia"),
         ("R$ 5.000", "sem teto", "teto_por_dia"),
-        ("| 3 |", "| 0 |", "excecoes_por_cliente"),
-        ("| 3 |", "| três |", "excecoes_por_cliente"),
         ("APC-1067 L2607-B", "APC1067 L2607-B", "lote_bloqueado"),
         ("| IMP-02 |", "|  |", "impressora_com_falha"),
         ("| teto_por_dia |", "| teto_diario |", "teto_diario"),
@@ -175,13 +170,13 @@ def test_reembolso_nunca_sai_sozinho(novo):
     assert excecao.decisao.acao == "reembolsar"
     assert (excecao.liberado, excecao.regra_pessoa) == (False, "reembolso")
     barata = modulo_fila.Opcao("reembolsar", 1.0, 100.0)
-    assert liberacao.impedimento(excecao.pedido, barata, 1, REGRAS) == "reembolso"
+    assert liberacao.impedimento(excecao.pedido, barata, REGRAS) == "reembolso"
 
 
 def test_acao_que_nao_recupera_nao_sai_sozinha(novo):
     pedido = novo("T1")
 
-    assert liberacao.impedimento(pedido, modulo_fila.Opcao("reenviar", 34.0, 0.0), 1, REGRAS) == "custa_mais"
+    assert liberacao.impedimento(pedido, modulo_fila.Opcao("reenviar", 34.0, 0.0), REGRAS) == "custa_mais"
 
 
 @pytest.mark.parametrize("tipo", ["atraso_entrega", "rastreio_parado"])
@@ -192,24 +187,14 @@ def test_so_atraso_nao_e_prova(novo, tipo):
     assert (excecao.liberado, excecao.regra_pessoa) == (False, "so_atraso")
 
 
-@pytest.mark.parametrize(("quantas", "liberado"), [(2, True), (3, False)])
-def test_cliente_com_tres_excecoes_abertas_vai_para_uma_pessoa(novo, quantas, liberado):
+@pytest.mark.parametrize("quantas", [2, 3, 6])
+def test_cliente_com_varias_excecoes_abertas_nao_e_barrado_por_isso(novo, quantas):
     pedidos = [novo(f"T{n}", customer_id="MESMO") for n in range(quantas)]
 
     fila = montar(*pedidos)
 
-    assert [e.liberado for e in fila.values()] == [liberado] * quantas
-    if not liberado:
-        assert {e.regra_pessoa for e in fila.values()} == {"cliente_com_varias_excecoes"}
-
-
-def test_alarme_falso_nao_conta_como_excecao_do_cliente_mas_pagamento_conta(novo):
-    base = [novo("T1", customer_id="C"), novo("T2", customer_id="C")]
-    alarme = novo("T3", customer_id="C", tipo="atraso_entrega", dias_atraso=0)
-    pagamento = novo("T4", customer_id="C", tipo="pagamento_pendente")
-
-    assert montar(*base, alarme)["T1"].liberado
-    assert montar(*base, pagamento)["T1"].regra_pessoa == "cliente_com_varias_excecoes"
+    assert all(e.liberado for e in fila.values())
+    assert {e.regra_pessoa for e in fila.values()} == {None}
 
 
 def test_impressora_com_falha_registra_e_nao_bloqueia(novo):
@@ -345,7 +330,7 @@ def test_acima_de_10_dias_e_o_limite():
 
 def extraviado(**campos):
     caso = Caso("T1", "transportadora", date(2026, 9, 29), False, vence=1, **campos)
-    leitura = {"leitura": "extraviado", "passo": "escalar", "informacao": "", "confianca": "alta"}
+    leitura = {"leitura": "extraviado", "passo": "propor_aprovacao", "acao_proposta": "reenviar", "informacao": "", "confianca": "alta"}
     casos.aplicar_resposta(caso, "A carga foi extraviada.", leitura, 1)
     return caso
 
@@ -396,7 +381,7 @@ def test_reenvios_do_acompanhamento_contam_no_teto_do_dia(novo, monkeypatch):
     # A transportadora responde a todos que a carga se perdeu.
     monkeypatch.setattr(simulacao, "escolher_resposta", lambda tipo, ponto: "extraviado")
     leituras = {"transportadora/extraviado": {
-        "leitura": "extraviado", "passo": "escalar", "informacao": "", "confianca": "alta",
+        "leitura": "extraviado", "passo": "propor_aprovacao", "acao_proposta": "reenviar", "informacao": "", "confianca": "alta",
     }}
     ricos = Cliente(n_pedidos=1, receita_acumulada=2000.0)
     pedidos = [novo(f"C{n}", tipo="rastreio_parado", dias_atraso=3, cliente=ricos) for n in range(5)]
@@ -418,7 +403,7 @@ def test_no_dia_cheio_pela_fila_o_reenvio_espera(novo, monkeypatch):
     regras = replace(REGRAS, teto_por_dia=40.0)
     monkeypatch.setattr(simulacao, "escolher_resposta", lambda tipo, ponto: "extraviado")
     leituras = {"transportadora/extraviado": {
-        "leitura": "extraviado", "passo": "escalar", "informacao": "", "confianca": "alta",
+        "leitura": "extraviado", "passo": "propor_aprovacao", "acao_proposta": "reenviar", "informacao": "", "confianca": "alta",
     }}
     ricos = Cliente(n_pedidos=1, receita_acumulada=2000.0)
     pedidos = [novo(f"F{n}", cliente=ricos) for n in range(2)]  # enchem hoje e o dia útil seguinte
@@ -492,7 +477,7 @@ def test_premissas_listam_as_regras_com_os_valores_do_arquivo():
 
     assert lista["limite_por_acao"]["valor"] == "R$ 60,00"
     assert lista["teto_por_dia"]["valor"] == "R$ 5.000,00"
-    assert lista["excecoes_por_cliente"]["valor"].startswith("3 ou mais")
+    assert "excecoes_por_cliente" not in lista
     assert "APC-1067 lote L2607-B" in lista["lote_bloqueado"]["valor"]
     assert "IMP-02" in lista["impressora_com_falha"]["valor"]
     assert all(p["justificativa"] and p["fonte"] == "nossa" for c, p in lista.items() if c in {"reembolso", "um_reenvio"})
