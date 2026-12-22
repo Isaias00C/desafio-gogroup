@@ -19,7 +19,7 @@ export default function Causas() {
 }
 
 function Conteudo({ dados }: { dados: Dados }) {
-  const { causas, resumo, investigacao } = dados
+  const { causas, resumo, investigacao, prazo_errado: prazo } = dados
   const maior = causas[0]
 
   return (
@@ -102,6 +102,8 @@ function Conteudo({ dados }: { dados: Dados }) {
         </>
       )}
 
+      {prazo.alarmes_falsos > 0 && <PrazoErrado prazo={prazo} />}
+
       {investigacao && (
         <p className="nota">
           O agente de IA escolheu o que cruzar ({plural(investigacao.consultas, 'cruzamento', 'cruzamentos')}) em{' '}
@@ -111,6 +113,35 @@ function Conteudo({ dados }: { dados: Dados }) {
         </p>
       )}
     </div>
+  )
+}
+
+function PrazoErrado({ prazo }: { prazo: Dados['prazo_errado'] }) {
+  const parte = (100 * prazo.alarmes_falsos) / prazo.atrasos_abertos
+  return (
+    <section className="cartao bloco">
+      <h3>Prazo calculado errado</h3>
+      <p>
+        <strong>
+          {numero(prazo.alarmes_falsos)} dos {numero(prazo.atrasos_abertos)} atrasos abertos ({percentual(parte)}) não
+          são atrasos.
+        </strong>{' '}
+        O sistema soma o prazo em dias corridos, mas a regra do negócio conta dias úteis. Pela data correta,{' '}
+        {numero(prazo.entregues_no_prazo)} foram entregues no prazo e {numero(prazo.ainda_no_prazo)} ainda estão no
+        prazo.
+      </p>
+      <p>
+        A data registrada vem antes da correta em {numero(prazo.data_antes_da_correta)} dos {numero(prazo.pedidos)}{' '}
+        pedidos.
+      </p>
+      <p>
+        <strong>O que mudar:</strong> {prazo.acao}. <strong>Responsável:</strong> {prazo.responsavel}.
+      </p>
+      <p className="descricao">
+        Quem achou este erro foi o código, não a IA. Os alarmes falsos são encerrados e não têm valor em risco, por
+        isso ficam fora da soma das causas acima.
+      </p>
+    </section>
   )
 }
 

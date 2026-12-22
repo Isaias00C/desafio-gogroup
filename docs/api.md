@@ -509,6 +509,10 @@ As maiores causas das exceções, apontadas pelo agente. Só concentração: os 
     "causas": { "quantidade": 0, "valor_em_risco": 0.0 },
     "resto": { "quantidade": 0, "valor_em_risco": 0.0 }
   },
+  "prazo_errado": {
+    "pedidos": 0, "data_antes_da_correta": 0, "atrasos_abertos": 0, "alarmes_falsos": 0,
+    "entregues_no_prazo": 0, "ainda_no_prazo": 0, "acao": "O que mudar", "responsavel": "Área responsável"
+  },
   "investigacao": { "feito_em": "2026-01-01T10:00:00Z", "consultas": 0 }
 }
 ```
@@ -517,6 +521,7 @@ As maiores causas das exceções, apontadas pelo agente. Só concentração: os 
 - `causas` vem na ordem que o agente registrou, que pode não seguir o valor. Cada pedido conta em uma causa só.
 - `percentual` (0 a 100) é a parte dos casos do tipo (`total`) que cai na causa. `percentual_nos_outros` é a parte do mesmo recorte nos outros tipos de problema.
 - `resumo.causas` soma as causas listadas; `resumo.resto`, o que sobra da fila. `quantidade` conta pedidos.
+- `prazo_errado` é achado do código, não da IA, e vem mesmo sem investigação: o sistema soma o prazo em dias corridos, e a regra usa dias úteis. `alarmes_falsos` são os atrasos abertos que, pela data correta, não são atrasos (`entregues_no_prazo` + `ainda_no_prazo`). Não entra em `resumo.causas`, porque não tem valor em risco.
 - Sem investigação gravada, `causas` vem vazia e `investigacao` é `null`.
 
 ## GET /api/briefing
