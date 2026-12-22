@@ -4,16 +4,22 @@ import csv
 import io
 import logging
 import os
+import time
 from pathlib import Path
 
 import httpx2
-from vercel.blob import BlobError, BlobNotFoundError
+from vercel.blob import BlobError, BlobNotFoundError, BlobServiceNotAvailable, BlobServiceRateLimited, BlobUnknownError
 from vercel.blob import sync as blob
 
 PASTA_BACKEND = Path(__file__).resolve().parents[1]
 PASTA_PADRAO = "../dados"
 
 registro = logging.getLogger(__name__)
+
+# Falhas que costumam passar sozinhas. As outras (token, loja suspensa, arquivo grande) não mudam ao tentar de novo.
+PASSAGEIRAS = (BlobUnknownError, BlobServiceNotAvailable, BlobServiceRateLimited, httpx2.HTTPError)
+ESPERAS_ENTRE_TENTATIVAS = (2.0, 5.0)  # segundos; uma tentativa a mais para cada espera
+esperar = time.sleep
 
 
 class ArquivoIndisponivel(Exception):
@@ -53,15 +59,25 @@ def ler_csv(nome: str, pasta: Path | None = None) -> list[dict[str, str]]:
 
 
 def gravar_no_blob(nome: str, conteudo: bytes) -> None:
-    """Quem grava é a rodada da IA, com `--blob`. O site só marca as vagas da análise ao vivo."""
-    try:
-        blob.put_blob(
-            nome, conteudo, access="private", content_type="application/json", allow_overwrite=True,
-            cache_control_max_age=60,
-        )
-    except (BlobError, httpx2.HTTPError) as erro:
-        registro.error("Falha ao gravar %s no Vercel Blob: %s", nome, type(erro).__name__)
-        raise ArquivoIndisponivel(f"Não foi possível gravar {nome} no Vercel Blob.") from erro
+    """Quem grava é a rodada da IA, com `--blob`. O site só marca as vagas da análise ao vivo.
+
+    Uma falha passageira tenta de novo depois de cada espera de `ESPERAS_ENTRE_TENTATIVAS`.
+    """
+    esperas = iter(ESPERAS_ENTRE_TENTATIVAS)
+    while True:
+        try:
+            blob.put_blob(
+                nome, conteudo, access="private", content_type="application/json", allow_overwrite=True,
+                cache_control_max_age=60,
+            )
+            return
+        except (BlobError, httpx2.HTTPError) as erro:
+            espera = next(esperas, None) if isinstance(erro, PASSAGEIRAS) else None
+            if espera is None:
+                registro.error("Falha ao gravar %s no Vercel Blob: %s", nome, type(erro).__name__)
+                raise ArquivoIndisponivel(f"Não foi possível gravar {nome} no Vercel Blob.") from erro
+            registro.warning("Falha ao gravar %s no Vercel Blob: %s. Tentando de novo.", nome, type(erro).__name__)
+            esperar(espera)
 
 
 def contar_no_blob(prefixo: str) -> int:

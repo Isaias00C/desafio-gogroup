@@ -9,7 +9,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from vercel.blob import BlobNotFoundError, BlobServiceNotAvailable
+import httpx2
+from vercel.blob import BlobAccessError, BlobNotFoundError, BlobServiceNotAvailable, BlobUnknownError
 
 from agente import analise
 from agente.provedores import FalhaDoModelo, LimiteAtingido
@@ -33,6 +34,9 @@ class BlobFalso:
         self.arquivos: dict[str, bytes] = {}
         self.gravacoes: list[str] = []
         self.fora_do_ar = False
+        self.falhas: list[Exception] = []  # uma por tentativa de gravar, na ordem
+        self.quebrar = lambda nome: None  # pode levantar um erro ao gravar `nome`
+        self.esperas: list[float] = []
 
     def get_blob(self, nome, access):
         assert access == "private"
@@ -44,6 +48,9 @@ class BlobFalso:
 
     def put_blob(self, nome, conteudo, **opcoes):
         assert opcoes["access"] == "private" and opcoes["allow_overwrite"]
+        if self.falhas:
+            raise self.falhas.pop(0)
+        self.quebrar(nome)
         self.gravacoes.append(nome)
         self.arquivos[nome] = bytes(conteudo)
 
@@ -52,6 +59,7 @@ class BlobFalso:
 def blob(monkeypatch):
     falso = BlobFalso()
     monkeypatch.setattr(armazenamento, "blob", falso)
+    monkeypatch.setattr(armazenamento, "esperar", falso.esperas.append)
     monkeypatch.setenv("BLOB_READ_WRITE_TOKEN", "token-de-teste")
     return falso
 
@@ -291,6 +299,56 @@ def test_o_que_o_executor_ja_mandou_nao_e_registrado_de_novo(pedidos):
     rodada.rodar(Modelo(fila), no_blob=False)
 
     assert "envio" not in ArquivoDeAnalises(analise.VERSAO).ler()[primeiro]
+
+
+def test_uma_falha_passageira_ao_gravar_tenta_de_novo(blob):
+    blob.falhas = [BlobUnknownError(), httpx2.ConnectError("caiu")]
+
+    armazenamento.gravar_no_blob("analises.json", b"{}")
+
+    assert blob.arquivos["analises.json"] == b"{}"
+    assert blob.esperas == list(armazenamento.ESPERAS_ENTRE_TENTATIVAS)
+
+
+def test_a_falha_que_continua_desiste_depois_das_tentativas(blob):
+    blob.falhas = [BlobUnknownError() for _ in range(5)]
+
+    with pytest.raises(armazenamento.ArquivoIndisponivel):
+        armazenamento.gravar_no_blob("analises.json", b"{}")
+
+    assert len(blob.falhas) == 5 - (len(armazenamento.ESPERAS_ENTRE_TENTATIVAS) + 1)
+    assert "analises.json" not in blob.arquivos
+
+
+def test_a_falha_que_nao_passa_sozinha_nao_tenta_de_novo(blob):
+    blob.falhas = [BlobAccessError(), BlobUnknownError()]
+
+    with pytest.raises(armazenamento.ArquivoIndisponivel):
+        armazenamento.gravar_no_blob("analises.json", b"{}")
+
+    assert blob.esperas == [] and len(blob.falhas) == 1
+
+
+def test_a_rodada_seguinte_recupera_o_que_a_gravacao_final_perdeu(blob, pedidos):
+    """Como a rodada de 21/12: as análises sobem em lotes e só a última gravação, com os envios, falha."""
+    fila = tuple(montar_fila(pedidos))
+
+    def so_o_primeiro_lote(nome):
+        if nome == "analises.json" and "analises.json" in blob.arquivos:
+            raise BlobUnknownError()
+
+    blob.quebrar = so_o_primeiro_lote
+    with pytest.raises(armazenamento.ArquivoIndisponivel):
+        rodada.rodar(Modelo(fila), no_blob=True)
+    salvas = guardadas(blob)
+    assert 0 < len(salvas) < len(pedidos) and not any(g.get("envio") for g in salvas.values())
+
+    blob.quebrar = lambda nome: None
+    segundo = Modelo(fila)
+    rodada.rodar(segundo, no_blob=True)
+
+    assert sorted(segundo.atendidos) == sorted(set(e.pedido.order_id for e in fila) - set(salvas))
+    assert all(g.get("envio") for g in guardadas(blob).values()) and len(guardadas(blob)) == len(pedidos)
 
 
 @pytest.mark.parametrize("problema", ["fora do ar", "ilegivel"])
