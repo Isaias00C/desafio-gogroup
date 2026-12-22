@@ -324,7 +324,7 @@ O agente analisa um caso da lista de hoje, com as mesmas instruções, conferên
 
 ## GET /api/analises
 
-O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` e `por_pagina`.
+O que a IA decidiu, da decisão mais recente para a mais antiga (`feito_em`); no empate, na ordem da fila. Parâmetros: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` e `por_pagina`.
 
 ```json
 {
@@ -343,6 +343,7 @@ O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `prec
       "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." }
     }
   ],
+  "anterior_em": null,
   "ultima_rodada": { "quando": "2026-01-01T11:40:00Z", "analisados_na_rodada": 0 }
 }
 ```
@@ -351,6 +352,7 @@ O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `prec
 - `como`, só em `passou`: `mensagem`, `reembolso`, `encerramento` (alarme falso), `acompanhamento` (já esperava resposta: não manda outra) ou `registro` (a mensagem não compensa).
 - `envio` é `null` até a rodada registrar o envio simulado.
 - Só aparece a decisão que ainda vale: feita sobre os mesmos fatos que o caso tem agora, com as travas e a conferência de texto de agora.
+- `anterior_em` é o `feito_em` do item logo antes da página, `null` na primeira. A tela usa para encaixar pela hora o que o operador aprovou no navegador.
 - `ultima_rodada` é `null` antes da primeira rodada.
 
 ## GET /api/analises/andamento
@@ -509,6 +511,10 @@ As maiores causas das exceções, apontadas pelo agente. Só concentração: os 
     "causas": { "quantidade": 0, "valor_em_risco": 0.0 },
     "resto": { "quantidade": 0, "valor_em_risco": 0.0 }
   },
+  "prazo_errado": {
+    "pedidos": 0, "data_antes_da_correta": 0, "atrasos_abertos": 0, "alarmes_falsos": 0,
+    "entregues_no_prazo": 0, "ainda_no_prazo": 0, "acao": "O que mudar", "responsavel": "Área responsável"
+  },
   "investigacao": { "feito_em": "2026-01-01T10:00:00Z", "consultas": 0 }
 }
 ```
@@ -517,6 +523,7 @@ As maiores causas das exceções, apontadas pelo agente. Só concentração: os 
 - `causas` vem na ordem que o agente registrou, que pode não seguir o valor. Cada pedido conta em uma causa só.
 - `percentual` (0 a 100) é a parte dos casos do tipo (`total`) que cai na causa. `percentual_nos_outros` é a parte do mesmo recorte nos outros tipos de problema.
 - `resumo.causas` soma as causas listadas; `resumo.resto`, o que sobra da fila. `quantidade` conta pedidos.
+- `prazo_errado` é achado do código, não da IA, e vem mesmo sem investigação: o sistema soma o prazo em dias corridos, e a regra usa dias úteis. `alarmes_falsos` são os atrasos abertos que, pela data correta, não são atrasos (`entregues_no_prazo` + `ainda_no_prazo`). Não entra em `resumo.causas`, porque não tem valor em risco.
 - Sem investigação gravada, `causas` vem vazia e `investigacao` é `null`.
 
 ## GET /api/briefing

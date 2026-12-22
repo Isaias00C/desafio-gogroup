@@ -91,7 +91,7 @@ def test_sem_arquivo_tudo_vazio(fila):
     assert buscar("/api/analises") == {
         "total": 0, "pagina": 1, "por_pagina": 50,
         "contagem": {"analisados": 0, "passou": 0, "precisa_de_voce": 0, "pela_politica": 0}, "travas": [], "itens": [],
-        "ultima_rodada": None,
+        "anterior_em": None, "ultima_rodada": None,
     }
 
 
@@ -137,6 +137,17 @@ def test_a_analise_manda_na_fila_e_nos_totais(fila):
     assert detalhe["acao_regra_rotulo"] == ROTULOS[por_id(fila)["T2"].decisao.acao]
     assert detalhe["concorda_com_regra"] and detalhe["mensagem"]["destinatario"] == "cd"
     assert set(detalhe["travas"][0]) == {"codigo", "rotulo", "valor", "limite"}
+
+
+def test_as_analises_vem_da_mais_recente_para_a_mais_antiga_entre_as_paginas(fila):
+    for order_id, hora in (("T1", "08"), ("T2", "10"), ("T3", "09")):
+        gravar(fila, order_id)
+        adulterar(order_id, feito_em=f"2026-12-21T{hora}:00:00Z")
+
+    paginas = [buscar("/api/analises", por_pagina=1, pagina=n) for n in (1, 2, 3)]
+
+    assert [p["itens"][0]["order_id"] for p in paginas] == ["T2", "T3", "T1"]
+    assert [p["anterior_em"] for p in paginas] == [None, "2026-12-21T10:00:00Z", "2026-12-21T09:00:00Z"]
 
 
 def test_a_rota_das_analises_filtra_os_itens_e_conta_o_conjunto_inteiro(fila):

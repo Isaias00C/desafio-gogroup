@@ -32,6 +32,10 @@ type Tratada = {
   aprovacao?: { chave: string; decisao: string }
 }
 
+/** Para ordenar pela hora. O que foi guardado sem hora vai para o fim. */
+const instante = (quando?: string | null) => (quando ? Date.parse(quando) : 0)
+const maisRecentePrimeiro = (a: Tratada, b: Tratada) => instante(b.quando) - instante(a.quando)
+
 const COLUNAS: Coluna<Tratada>[] = [
   { id: 'codigo', titulo: 'Código', celula: (t) => t.codigo },
   {
@@ -101,7 +105,7 @@ export default function IaFez() {
   const inicio = useRef<HTMLDivElement>(null)
   const consulta = useApi<Analises>(`/api/analises?situacao=passou&por_pagina=${POR_PAGINA}&pagina=${pagina}`)
 
-  // O que o operador aprovou fica só neste navegador; vai no começo da primeira página.
+  // O que o operador aprovou fica só neste navegador; entra na lista pela hora em que aprovou.
   const doOperador: Tratada[] = Object.entries(useAprovacoes())
     .filter(([, r]) => r.situacao === 'aprovada')
     .map(([chave, r]) => ({
@@ -111,7 +115,7 @@ export default function IaFez() {
       quando: r.quando,
       aprovacao: { chave, decisao: r.decisao },
     }))
-    .sort((a, b) => (b.quando ?? '').localeCompare(a.quando ?? ''))
+    .sort(maisRecentePrimeiro)
 
   // A linha desfeita some com o botão: o foco vai para a lista, não para o começo da página.
   const aprovadas = doOperador.length
@@ -136,7 +140,7 @@ export default function IaFez() {
         Nada chega de verdade a ninguém: os envios são simulados. O que o operador aprova fica só neste navegador.
       </p>
       <Consultado consulta={consulta} altura="30rem">
-        {({ total, itens }) => {
+        {({ total, itens, anterior_em }) => {
           const doAgente: Tratada[] = itens.map((a) => ({
             codigo: a.order_id,
             quem: 'agente',
@@ -144,10 +148,19 @@ export default function IaFez() {
             quando: a.feito_em,
             analise: a,
           }))
-          const linhas = [
-            ...(quem !== 'agente' && pagina === 1 ? doOperador : []),
-            ...(quem !== 'operador' ? doAgente : []),
-          ]
+          // A API pagina só o que é do agente. Cada aprovação cai na página que cobre a hora dela.
+          const naPagina = doOperador.filter((t) => {
+            const quando = instante(t.quando)
+            const depoisDaAnterior = pagina === 1 || quando <= instante(anterior_em)
+            const antesDaProxima = pagina * POR_PAGINA >= total || quando > instante(itens.at(-1)?.feito_em)
+            return depoisDaAnterior && antesDaProxima
+          })
+          const linhas =
+            quem === 'operador'
+              ? doOperador
+              : quem === 'agente'
+                ? doAgente
+                : [...naPagina, ...doAgente].sort(maisRecentePrimeiro)
           const paginaInexistente = pagina > 1 && itens.length === 0 && total > 0
           return (
             <div className="pilha">

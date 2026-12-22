@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
@@ -147,6 +148,23 @@ def test_sem_investigacao_nao_ha_causa(criar_pedido):
 
     assert resultado["causas"] == [] and resultado["investigacao"] is None
     assert resultado["resumo"]["resto"]["quantidade"] == 60
+
+
+def test_o_prazo_errado_aparece_mesmo_sem_investigacao(criar_pedido):
+    certa = date(2026, 9, 8)
+    pedidos = [
+        criar_pedido(order_id="A1", tipo="atraso_entrega", data_entrega=certa),  # entregue no prazo
+        criar_pedido(order_id="A2", tipo="atraso_entrega"),  # ainda no prazo
+        criar_pedido(order_id="A3", tipo="atraso_entrega", dias_atraso=4),  # atraso de verdade
+        criar_pedido(order_id="A4", prometida_sistema=certa),  # data certa, outro problema
+    ]
+
+    prazo = analisar_causas(montar_fila(pedidos), None)["prazo_errado"]
+
+    assert (prazo["pedidos"], prazo["data_antes_da_correta"]) == (4, 3)
+    assert (prazo["atrasos_abertos"], prazo["alarmes_falsos"]) == (3, 2)
+    assert (prazo["entregues_no_prazo"], prazo["ainda_no_prazo"]) == (1, 1)
+    assert prazo["acao"] and prazo["responsavel"] == "Tecnologia"
 
 
 def test_o_que_deixou_de_se_concentrar_sai_da_aba(criar_pedido):

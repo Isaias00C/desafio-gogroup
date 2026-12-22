@@ -176,6 +176,8 @@ export type Analises = {
     justificativa: string | null
     mensagem: MensagemPronta | null
   }[]
+  /** A hora do item logo antes desta página. Nula na primeira. */
+  anterior_em: string | null
 }
 
 export type Liberado = {
@@ -576,6 +578,17 @@ export type Causas = {
   /** Até cinco, na ordem que o agente registrou (a primeira é a principal). Vazia enquanto ele não investigou. */
   causas: Causa[]
   resumo: Record<'causas' | 'resto', { quantidade: number; valor_em_risco: number }>
+  /** O erro no cálculo da data prometida. Achado e contado pelo código, não pela IA. */
+  prazo_errado: {
+    pedidos: number
+    data_antes_da_correta: number
+    atrasos_abertos: number
+    alarmes_falsos: number
+    entregues_no_prazo: number
+    ainda_no_prazo: number
+    acao: string
+    responsavel: string
+  }
   /** Nula enquanto o agente não investigou. */
   investigacao: { feito_em: string; consultas: number } | null
 }

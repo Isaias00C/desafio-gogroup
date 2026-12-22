@@ -1,7 +1,8 @@
 """As causas das exceções.
 
 `analisar_causas` mostra as maiores, que o agente de IA aponta (ver `agente.padroes`). `DE_PROCESSO` não
-alimenta mais a aba: serve só ao aviso por pedido (`alerta_do_pedido`) que entra na análise de cada caso.
+alimenta mais as causas da IA: serve ao aviso por pedido (`alerta_do_pedido`) que entra na análise de cada caso.
+O erro no cálculo do prazo vem à parte (`medir_prazo_errado`): quem o achou foi o código, não a IA.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -120,6 +121,24 @@ def alerta_do_pedido(pedido: Pedido) -> str | None:
     return " ".join(avisos) or None
 
 
+def medir_prazo_errado(pedidos: Sequence[Pedido]) -> dict:
+    """O sistema promete a data em dias corridos, e a regra do negócio usa dias úteis: parte dos atrasos não existe."""
+    atrasos = [p for p in pedidos if p.tipo == "atraso_entrega"]
+    falsos = [p for p in atrasos if p.alarme_falso]
+    entregues = sum(p.entregue for p in falsos)
+    causa = next(c for c in DE_PROCESSO if c.codigo == "data_prometida_errada")
+    return {
+        "pedidos": len(pedidos),
+        "data_antes_da_correta": sum(p.prometida_sistema < p.prometida_correta for p in pedidos),
+        "atrasos_abertos": len(atrasos),
+        "alarmes_falsos": len(falsos),
+        "entregues_no_prazo": entregues,
+        "ainda_no_prazo": len(falsos) - entregues,
+        "acao": causa.acao,
+        "responsavel": causa.responsavel,
+    }
+
+
 def analisar_causas(fila: Sequence[Excecao], guardada: Mapping | None) -> dict:
     """As maiores causas que o agente apontou, medidas na fila de agora.
 
@@ -155,6 +174,7 @@ def analisar_causas(fila: Sequence[Excecao], guardada: Mapping | None) -> dict:
                 "valor_em_risco": round(total["valor_em_risco"] - nas_causas["valor_em_risco"], 2),
             },
         },
+        "prazo_errado": medir_prazo_errado(pedidos),
         "investigacao": {"feito_em": guardada["feito_em"], "consultas": guardada["consultas"]} if guardada else None,
     }
 

@@ -13,16 +13,17 @@ A fila inteira, tratada por ordem de chegada ou pelo agente de IA mais o time. M
 | | Ordem de chegada | Agente de IA + time |
 | --- | --- | --- |
 | Dias para zerar a fila | 13 | 3 |
-| Horas do time | 371 | 77 |
+| Horas do time | 371 | 75 |
 | Espera média de um caso | 5,7 dias | 0,2 dia |
-| Atrasos longos tratados no primeiro dia, de 515 | 91 | 484 |
-| Recuperado no primeiro dia | R$ 2.371 | R$ 23.782 |
-| Recuperado no total | R$ 26.306 | R$ 27.916 |
+| Atrasos longos tratados no primeiro dia, de 515 | 91 | 478 |
+| Recuperado no primeiro dia | R$ 2.336 | R$ 23.719 |
+| Recuperado no total | R$ 25.034 | R$ 26.644 |
 | Perdido por causa da espera | R$ 1.610 | R$ 0 |
-| Custo da IA na fila inteira | zero | US$ 0,21 |
+| Custo da IA na fila inteira | zero | US$ 0,98 |
 
-- **A IA decidiu os 2.000 pedidos.** 1.613 não precisam de uma pessoa: 1.099 têm e-mail ou reembolso, 256 só ficam registrados, porque a mensagem custaria mais do que salva, 147 são alarmes falsos e 111 já esperavam resposta. Os outros 387 vão para o time, com a recomendação da IA.
-- **O ganho é o tempo.** O total recuperado muda pouco, porque no fim os dois lados tratam a fila inteira.
+- **A IA decidiu os 2.000 pedidos.** 1.624 não precisam de uma pessoa: 1.110 têm e-mail ou reembolso, 256 só ficam registrados, porque a mensagem custaria mais do que salva, 147 são alarmes falsos e 111 já esperavam resposta. Os outros 376 vão para o time, com a recomendação da IA.
+- **O ganho é o tempo,** e quase todo ele vem de a IA resolver casos sem ocupar o time, não da ordem da fila. O total recuperado muda pouco, porque no fim os dois lados tratam a fila inteira.
+- **Os 3 dias não contam os retornos.** Na simulação, 213 dos casos que o agente acompanha voltam depois para uma pessoa. Com eles, o time trata 589 casos (118 horas), e a fila zera no 4º dia, com mais 34 retornos nos dias seguintes.
 - **Os valores em reais são estimativas,** com premissas nossas que aparecem na tela. A maior é a chance de cada ação funcionar.
 - **Os números mudam um pouco quando a IA roda de novo.** Os de agora estão na aba Resultados.
 
@@ -32,15 +33,15 @@ A fila inteira, tratada por ordem de chegada ou pelo agente de IA mais o time. M
 
 | Limite por dia | A IA resolve | Vão para o time | Dias para zerar | Horas do time | Recuperado no primeiro dia |
 | --- | --- | --- | --- | --- | --- |
-| R$ 5.000 | 1.132 | 868 | 6 | 174 | R$ 15.197 |
-| R$ 10.000 | 1.257 | 743 | 5 | 149 | R$ 18.207 |
-| **R$ 20.000 (em uso)** | **1.613** | **387** | **3** | **77** | **R$ 23.782** |
+| R$ 5.000 | 1.133 | 867 | 6 | 173 | R$ 13.522 |
+| R$ 10.000 | 1.261 | 739 | 5 | 148 | R$ 16.261 |
+| **R$ 20.000 (em uso)** | **1.624** | **376** | **3** | **75** | **R$ 23.719** |
 
 Usamos R$ 20.000 porque há uma fila acumulada para limpar. O dinheiro das ações é o mesmo nos três casos: muda quem aprova. Em troca, um erro da IA custa mais. O limite fica num arquivo de texto que a operação pode mudar.
 
 ## Quem decide
 
-A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos da lista de hoje. Em 21/12/2026, a política decidia 1.916 pedidos e a análise individual, 84. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
+A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da operação** (para cada grupo de casos: o que fazer, com que cuidado para o erro não se repetir, quem trata e o e-mail) e analisa um a um os casos da lista de hoje. Em 21/12/2026, a política decidia 1.418 pedidos e a análise individual, 582. O código aplica a política pedido a pedido, faz as contas e barra o que passa dos limites de dinheiro. A regra escrita à mão só serve de comparação: um caso sem decisão da IA fica parado, não cai na regra.
 
 | Se o mesmo problema se repete em | Só a regra | Regra com cuidados escritos à mão | Política da IA |
 | --- | --- | --- | --- |
@@ -51,6 +52,8 @@ A IA é o motor. Ela descobre as causas dos problemas, escreve a **política da 
 
 É o valor recuperado se a fila inteira fosse tratada de uma vez, sem a espera. **Os dados não dizem quanto um problema se repete:** a chance é premissa nossa, e por isso a tabela mostra várias. A conta supõe que o cuidado certo evita a repetição. A coluna do meio traz os cuidados que nós escrevemos à mão, e uma regra completada com os que a IA encontrou empataria com ela. O mérito da IA é achar esses cuidados sozinha, a partir da própria investigação. Se nada se repete, a política recupera um pouco menos que a regra.
 
+**A tabela mede só a política.** Com as 582 análises individuais, que valem mais que ela, o total em vigor é R$ 26.644, ou R$ 1.350 a menos. A maior parte (R$ 1.141) vem de 65 vazamentos: a política manda reenviar de outro lote, mas a análise individual não recebe essa orientação e prefere reembolsar. É o próximo ponto a corrigir.
+
 ## O problema
 
 Todos os dias, parte dos pedidos sai do fluxo normal: atrasa, extravia, falha na personalização, fica com pagamento pendente, entra em ruptura ou tem endereço divergente. Hoje o time trata essa fila por ordem de chegada.
@@ -59,7 +62,7 @@ São 2.000 pedidos na fila e capacidade para 150 tratativas por dia, ou seja, ma
 
 ## O que a solução faz
 
-1. **Investiga.** O agente cruza os dados (impressora, turno, transportadora, lote) e aponta as 5 maiores causas das exceções. O código confere as contagens e soma o valor em risco.
+1. **Investiga.** O agente cruza os dados (impressora, turno, transportadora, lote) e aponta as 5 maiores causas das exceções. O código confere as contagens e soma o valor em risco. À parte, o código mostra o erro no cálculo do prazo: 147 dos 497 atrasos abertos (30%) não são atrasos, porque o sistema conta dias corridos em vez de dias úteis.
 2. **Decide.** A IA escreve a política de cada grupo de casos e analisa um a um os da lista de hoje.
 3. **Executa.** O que passa nas travas sai com o e-mail escrito pela IA (envio simulado). Depois, ela lê as respostas, também simuladas, e escolhe o próximo passo.
 4. **Organiza o dia do time.** Monta a lista dos 150 casos de hoje, com vagas reservadas para os atrasos longos e o plano do dia do agente. Uma pessoa aprova o que passa dos limites.
@@ -157,7 +160,7 @@ Os limites do Groq foram consultados em 17/12/2026 e podem mudar.
 | O que a IA fez | Consumo |
 | --- | --- |
 | Política dos 2.000 pedidos, em 21/12/2026 | US$ 0,05 no Claude Haiku |
-| Política mais as análises individuais guardadas | US$ 0,21, com tudo ao preço do Haiku |
+| Política mais as 582 análises individuais guardadas | US$ 0,98, com tudo ao preço do Haiku |
 | Uma análise individual completa, com consultas | cerca de 9.000 tokens |
 | As 20 leituras do catálogo de respostas, em 18/12/2026 | 19.598 tokens, uma vez só |
 
