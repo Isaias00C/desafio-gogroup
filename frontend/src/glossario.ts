@@ -29,12 +29,7 @@ export const GLOSSARIO = {
   automacao: {
     nome: 'Automação (simulada)',
     texto:
-      'O que dispensa o clique de uma pessoa: as ações que o agente de IA escolhe e que nenhuma verificação de segurança barra. Nesta demonstração, nada chega de verdade a ninguém.',
-  },
-  liberado: {
-    nome: 'Passou nas travas',
-    texto:
-      'Ação que a IA escolheu e que nenhuma verificação de segurança barrou, como o limite de valor por ação: dispensa o aval de uma pessoa. Vale para mensagem, reenvio, refação e reembolso, com envio simulado.',
+      'O que dispensa o clique de uma pessoa: as ações que o agente de IA escolhe e que nenhuma verificação de segurança barra. Conta também os alarmes falsos, os casos só acompanhados e aqueles em que não vale agir. Nesta demonstração, nada chega de verdade a ninguém.',
   },
   tetoPorDia: {
     nome: 'Teto por dia',
@@ -107,7 +102,7 @@ export const GLOSSARIO = {
   execucao: {
     nome: 'Reenvios, refações e reembolsos feitos pelo agente',
     texto:
-      'Só as ações que gastam dinheiro e que o agente de IA já executou hoje. O envio é simulado ou de teste. Mensagens, acompanhamentos e alarmes falsos encerrados ficam de fora: a lista completa está em “Exceções tratadas”.',
+      'As ações que gastam dinheiro, que a IA decidiu e que nenhuma verificação de segurança barrou. Não esperam aprovação, e o envio é simulado. Mensagens, acompanhamentos e alarmes falsos encerrados ficam de fora: a lista completa está em “Exceções tratadas”.',
   },
   briefing: {
     nome: 'Briefing',

@@ -14,7 +14,8 @@ Situação em 21/12/2026. Data de referência dos dados: 30/09/2026.
 - [x] **Acompanhamento.** A IA lê as respostas (simuladas) e escolhe o próximo passo.
 - [x] **Comparação.** Ordem de chegada contra agente mais time, dia a dia, e cenários com outras premissas.
 - [x] **Rodada diária.** GitHub Actions, perto das 8h de Brasília.
-- [x] **Sem depender do modelo na hora.** O site só lê o que já foi gravado: uma falha da API de IA não derruba a tela.
+- [x] **Sem depender do modelo na hora.** O site abre com o que já foi gravado: uma falha da API de IA não derruba a tela.
+- [x] **Análise ao vivo.** Em cada caso em aberto, dá para ver o agente analisando na hora, com limite por dia. Precisa de `ANTHROPIC_API_KEY` no Vercel.
 
 ## Decisões tomadas
 

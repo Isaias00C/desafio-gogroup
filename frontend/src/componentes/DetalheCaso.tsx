@@ -4,6 +4,7 @@ import { fecharCaso } from '../caso.ts'
 import { numero } from '../formato.ts'
 import type { DetalheCaso as Dados } from '../tipos.ts'
 import Analisando from './Analisando.tsx'
+import AnaliseAoVivo from './AnaliseAoVivo.tsx'
 import AnaliseIA from './AnaliseIA.tsx'
 import CasoDados from './CasoDados.tsx'
 import Consultado from './Consultado.tsx'
@@ -71,6 +72,7 @@ export default function CasoAberto({ pedido }: { pedido: string }) {
                     <CasoDados caso={dados} />
                     <div className="caso-direita">
                       {dados.analise_ia !== undefined && <AnaliseIA analise={dados.analise_ia} />}
+                      {dados.pode_analisar && <AnaliseAoVivo pedido={dados.order_id} emVigor={dados.analise_ia} />}
                       <SugestaoAgente caso={dados} />
                     </div>
                   </div>

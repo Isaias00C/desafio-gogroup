@@ -41,15 +41,17 @@ export default function Inicio() {
               },
               { id: 'hoje', rotulo: 'Para uma pessoa tratar hoje', valor: plural(hoje.total, 'caso', 'casos') },
               {
-                id: 'liberados',
-                rotulo: 'Passou nas travas hoje',
+                id: 'resolvidas',
+                rotulo: (
+                  <>
+                    Decididas pela IA, sem uma pessoa
+                    <Termo id="automacao" />
+                  </>
+                ),
+                classe: 'texto-feito',
                 valor: (
                   <>
-                    {plural(dados.envio_automatico.liberados_hoje, 'pedido', 'pedidos')}{' '}
-                    <small>
-                      (simulação)
-                      <Termo id="liberado" />
-                    </small>
+                    {numero(dados.total_excecoes - dados.automacao.precisam_de_pessoa)} <small>(simulação)</small>
                   </>
                 ),
               },
@@ -70,13 +72,15 @@ export default function Inicio() {
                 id: 'ia',
                 rotulo: (
                   <>
-                    Executado pela IA hoje
+                    Reenvios, refações e reembolsos da IA hoje
                     <Termo id="execucao" />
                   </>
                 ),
-                classe: 'texto-feito',
-                valor: <FeitoPelaIa consulta={liberados} />,
-                nota: 'reenvios, refações e reembolsos',
+                valor: (
+                  <>
+                    <FeitoPelaIa consulta={liberados} /> <small>(simulação)</small>
+                  </>
+                ),
               },
             ]}
           />

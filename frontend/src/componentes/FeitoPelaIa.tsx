@@ -3,9 +3,8 @@ import { plural } from '../formato.ts'
 import type { Liberados } from '../tipos.ts'
 import { SemValor } from './FaixaNumeros.tsx'
 
-/** Quantos reenvios e refações a IA já executou, do que veio na consulta. */
+/** Quantos reenvios, refações e reembolsos a IA decidiu e nenhuma trava barrou. O envio é simulado. */
 export default function FeitoPelaIa({ consulta }: { consulta: Consulta<Liberados> }) {
   if (!consulta.dados) return <SemValor consulta={consulta} />
-  const feitos = consulta.dados.executados_pela_ia
-  return feitos === undefined ? <small>Sem informação</small> : <>{plural(feitos, 'pedido', 'pedidos')}</>
+  return <>{plural(consulta.dados.total, 'pedido', 'pedidos')}</>
 }

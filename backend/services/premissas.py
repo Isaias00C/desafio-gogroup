@@ -12,6 +12,10 @@ PRECOS_POR_MILHAO = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0
 PRECO_DE_MODELO_DESCONHECIDO = (15.00, 75.00)
 TETOS_COMPARADOS = (5_000.0, 10_000.0, 20_000.0)  # na aba Resultados, em R$ por dia
 TETO_ANTHROPIC_USD = 3.00  # por execução de um script; ANTHROPIC_TETO_USD troca
+# A análise ao vivo, no site: o link é público, e cada clique gasta.
+TETO_AO_VIVO_USD = 0.05  # por clique
+AO_VIVO_POR_DIA = 20  # cada clique também faz duas operações no Blob, que o plano grátis limita por mês
+AO_VIVO_POR_VISITANTE = 5  # por dia
 # Plano grátis do Groq. A aplicação conta o que usou no dia e para antes de ele recusar.
 COTA_DO_GROQ = {"chamadas_por_dia": 1000, "tokens_por_dia": 200_000, "tokens_por_minuto": 8000}
 
@@ -418,6 +422,11 @@ def _dos_modelos() -> list[dict[str, str]]:
             "teto_do_claude", "Modelo de IA: teto de gasto no Claude",
             f"US$ {TETO_ANTHROPIC_USD:.2f} por execução de um script", "nossa",
             "Calculado pelo uso que a API devolve. Nenhum valor em reais do site depende disso.",
+        ),
+        _item(
+            "analise_ao_vivo", "Modelo de IA: análises ao vivo no site",
+            f"{AO_VIVO_POR_DIA} por dia, até {AO_VIVO_POR_VISITANTE} por visitante", "nossa",
+            "O link é público e cada análise gasta. Ela não muda a fila nem os totais: quem grava é a rodada diária.",
         ),
     ]
 

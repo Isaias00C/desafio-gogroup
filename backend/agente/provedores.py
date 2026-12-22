@@ -1,7 +1,7 @@
 """As chamadas aos modelos, por LangChain: Groq e Anthropic. Nada aqui conhece o negócio.
 
 Entra e sai o formato de chat da OpenAI, que o resto do agente já usa. Os imports do LangChain
-ficam dentro das funções: o servidor não chama o modelo e sobe sem carregá-los. Quem escolhe
+ficam dentro das funções: o servidor sobe sem carregá-los e só os usa na análise ao vivo. Quem escolhe
 entre os dois provedores é `agente.roteador`.
 """
 

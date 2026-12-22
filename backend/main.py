@@ -3,17 +3,19 @@ from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from repositories import briefing_json
 from agente.padroes import VERSAO as VERSAO_DOS_PADROES
 from repositories.andamento_json import Andamento
 from repositories.padroes_json import ArquivoDePadroes
 from repositories.rodada_json import ArquivoDaRodada
-from services import analises_na_tela, briefing, corrida, plano, politica_na_tela, premissas, respostas, simulacao
+from repositories.vagas_ao_vivo import Vagas
+from services import analises_na_tela, ao_vivo, briefing, corrida, plano, politica_na_tela, premissas, respostas, simulacao
+from services.analises import montar_contexto
 from services.analises_na_tela import AnalisesNaTela
 from services.causas import analisar_causas
-from services.fila import Excecao, montar_fila
+from services.fila import Excecao, dependem_de_pessoa, montar_fila
 from services.investigacoes import Investigacoes
 from services.leituras import carregar_leituras
 from services.operacao import Operacao
@@ -81,6 +83,11 @@ def obter_andamento() -> Andamento:
 @lru_cache(maxsize=1)
 def obter_rodada() -> ArquivoDaRodada:
     return ArquivoDaRodada()
+
+
+@lru_cache(maxsize=1)
+def obter_vagas() -> Vagas:
+    return Vagas(premissas.AO_VIVO_POR_DIA, premissas.AO_VIVO_POR_VISITANTE)
 
 
 Dados = Annotated[Operacao, Depends(obter_operacao)]
@@ -152,7 +159,34 @@ def detalhe_da_pendencia(
     )
     if detalhe is None:
         raise HTTPException(status_code=404, detail="Esse pedido não está na lista de hoje.")
-    return detalhe
+    return {**detalhe, "pode_analisar": ao_vivo.provedor() is not None}
+
+
+@app.post("/api/pendencias/{order_id}/analise")
+def analisar_ao_vivo(
+    order_id: str,
+    request: Request,
+    operacao: Dados,
+    fila: FilaDoSite,
+    da_regra: FilaDaRegra,
+    vagas: Annotated[Vagas, Depends(obter_vagas)],
+) -> StreamingResponse:
+    """A única rota que chama o modelo. Conta cada passo, uma linha JSON por vez, e não grava a decisão."""
+    em_vigor = next((e for e in dependem_de_pessoa(fila) if e.pedido.order_id == order_id), None)
+    if em_vigor is None:
+        raise HTTPException(status_code=404, detail="Esse pedido não está na lista de hoje.")
+    if ao_vivo.provedor() is None:
+        raise HTTPException(status_code=503, detail="A análise ao vivo não está ligada neste servidor.")
+    # No Vercel, x-real-ip é posto pela plataforma: quem chama não consegue trocar.
+    visitante = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    recusa = vagas.reservar(visitante)
+    if recusa:
+        raise HTTPException(status_code=429, detail=recusa)
+    excecao = next(e for e in da_regra if e.pedido.order_id == order_id)
+    contexto = montar_contexto(da_regra, carregar_regras(), rotas=operacao.rotas)
+    gasto = round(sum(e.custo_acao for e in fila if e.liberado), 2)
+    linhas = ao_vivo.narrar(excecao, em_vigor.decisao.acao, contexto, gasto)
+    return StreamingResponse(linhas, media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/liberados")

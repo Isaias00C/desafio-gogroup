@@ -140,6 +140,18 @@ export type AnaliseIA = Omit<AnaliseResumida, 'travas'> & {
   modelo: string | null
 }
 
+/** `POST /api/pendencias/{order_id}/analise`: uma linha por acontecimento, enquanto a IA trabalha. */
+export type EventoAoVivo = { evento: 'passo'; texto: string } | { evento: 'erro'; texto: string } | ResultadoAoVivo
+export type ResultadoAoVivo = {
+  evento: 'resultado'
+  analise: AnaliseIA
+  /** Se a ação é a mesma da decisão em vigor. Nula quando a conferência recusou a resposta. */
+  mesma_acao: boolean | null
+  segundos: number
+  tokens: number
+  custo_usd: number
+}
+
 /** `GET /api/analises`: o que a IA analisou. `contagem` e `travas` são do conjunto inteiro. */
 export type Analises = {
   total: number
@@ -232,6 +244,8 @@ export type MensagemPronta = { destinatario: string; assunto: string; texto: str
 /** O detalhe de um caso da lista de hoje (`/api/pendencias/{order_id}`). Só este traz dado de pedido e de cliente. */
 export type DetalheCaso = {
   order_id: string
+  /** Se o servidor tem como chamar a IA na hora. */
+  pode_analisar?: boolean
   analise_ia?: AnaliseIA | null
   tipo: TipoPendencia
   /** A ação da regra, a mesma da lista. */

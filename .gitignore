@@ -1,6 +1,8 @@
 # Dados e enunciado do desafio: não podem ser compartilhados
 /dados/
 /docs/enunciado.md
+/docs/Desafio*.pdf
+/analise/
 
 # Chaves
 .env

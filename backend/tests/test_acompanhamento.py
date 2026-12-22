@@ -368,7 +368,7 @@ BASE = {
 
 
 def redacao(gestao, operador="Aprove 10."):
-    return {"entrada": briefing.assinatura(BASE), "gerado_em": "2026-02-02T00:00:00Z",
+    return {"sobre": briefing.textos(BASE), "gerado_em": "2026-02-02T00:00:00Z",
             "gestao": [gestao], "operador": [operador]}
 
 
@@ -395,10 +395,33 @@ def test_redacao_da_ia_com_problema_fica_de_fora(gestao):
 
 
 def test_redacao_de_outro_texto_fica_de_fora():
-    antiga = {**redacao("Há 1.200 casos, R$ 3.500,00. O envio é simulado."), "entrada": "outra"}
+    certa = redacao("Há 1.200 casos, R$ 3.500,00. O envio é simulado.")
+    outra = {**certa, "sobre": {**certa["sobre"], "operador": ["10 para tratar."]}}
 
-    assert briefing.aplicar_redacao(BASE, antiga) is BASE
+    assert briefing.aplicar_redacao(BASE, outra) is BASE
+    assert briefing.aplicar_redacao(BASE, {**certa, "sobre": None, "entrada": "formato antigo"}) is BASE
     assert briefing.aplicar_redacao(BASE, None) is BASE
+
+
+def _com_numeros(gestao):
+    return {**BASE, "gestao": [{"pergunta": "P1", "resposta": gestao}]}
+
+
+def test_quando_so_os_numeros_mudam_a_redacao_continua_com_os_de_hoje():
+    hoje = _com_numeros("São 1.150 casos e R$ 990,50, em envio simulado.")
+
+    final = briefing.aplicar_redacao(hoje, redacao("Há R$ 3.500,00 em 1.200 casos. O envio é simulado."))
+
+    assert final["autor"] == "ia"
+    assert final["gestao"][0]["resposta"] == "Há R$ 990,50 em 1.150 casos. O envio é simulado."
+
+
+def test_numero_repetido_que_se_separa_nao_e_adivinhado():
+    antes, hoje = _com_numeros("São 10 casos, 10 urgentes."), _com_numeros("São 12 casos, 9 urgentes.")
+    guardada = {**redacao("Há 10 casos e 10 urgentes."), "sobre": briefing.textos(antes)}
+
+    assert briefing.aplicar_redacao(antes, guardada)["autor"] == "ia"
+    assert briefing.aplicar_redacao(hoje, guardada) is hoje
 
 
 def test_so_com_o_envio_inicial_o_caso_nao_tem_passo(fila, monkeypatch):
