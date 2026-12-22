@@ -324,7 +324,7 @@ O agente analisa um caso da lista de hoje, com as mesmas instruções, conferên
 
 ## GET /api/analises
 
-O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` e `por_pagina`.
+O que a IA decidiu, da decisão mais recente para a mais antiga (`feito_em`); no empate, na ordem da fila. Parâmetros: `situacao` (`passou` ou `precisa_de_voce`), `trava` (um código), `pagina` e `por_pagina`.
 
 ```json
 {
@@ -343,6 +343,7 @@ O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `prec
       "mensagem": { "destinatario": "cd", "assunto": "...", "texto": "..." }
     }
   ],
+  "anterior_em": null,
   "ultima_rodada": { "quando": "2026-01-01T11:40:00Z", "analisados_na_rodada": 0 }
 }
 ```
@@ -351,6 +352,7 @@ O que a IA decidiu, na ordem da fila. Parâmetros: `situacao` (`passou` ou `prec
 - `como`, só em `passou`: `mensagem`, `reembolso`, `encerramento` (alarme falso), `acompanhamento` (já esperava resposta: não manda outra) ou `registro` (a mensagem não compensa).
 - `envio` é `null` até a rodada registrar o envio simulado.
 - Só aparece a decisão que ainda vale: feita sobre os mesmos fatos que o caso tem agora, com as travas e a conferência de texto de agora.
+- `anterior_em` é o `feito_em` do item logo antes da página, `null` na primeira. A tela usa para encaixar pela hora o que o operador aprovou no navegador.
 - `ultima_rodada` é `null` antes da primeira rodada.
 
 ## GET /api/analises/andamento

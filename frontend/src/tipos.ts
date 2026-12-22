@@ -176,6 +176,8 @@ export type Analises = {
     justificativa: string | null
     mensagem: MensagemPronta | null
   }[]
+  /** A hora do item logo antes desta página. Nula na primeira. */
+  anterior_em: string | null
 }
 
 export type Liberado = {

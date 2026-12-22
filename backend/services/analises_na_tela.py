@@ -202,13 +202,14 @@ def listar(
     por_pagina: int = 50,
     ultima_rodada: dict | None = None,
 ) -> dict:
-    """`contagem` e `travas` são do conjunto inteiro; `total` e `itens`, do que os filtros pegam."""
+    """Da mais recente para a mais antiga. `contagem` e `travas` são do conjunto inteiro; `total` e `itens`, dos filtros."""
     todas = list(vistas.values())
     achadas = [
         v for v in todas
         if (situacao is None or v["situacao"] == situacao)
         and (trava is None or any(t["codigo"] == trava for t in v["travas"]))
     ]
+    achadas.sort(key=lambda v: v["feito_em"] or "", reverse=True)  # estável: no empate, vale a ordem da fila
     por_situacao = Counter(v["situacao"] for v in todas)
     rotulos = {t["codigo"]: t["rotulo"] for v in todas for t in v["travas"]}
     casos = Counter(codigo for v in todas for codigo in {t["codigo"] for t in v["travas"]})
@@ -225,5 +226,7 @@ def listar(
         },
         "travas": [{"codigo": c, "rotulo": rotulos[c], "casos": n} for c, n in casos.most_common()],
         "itens": [_linha(v) for v in achadas[inicio : inicio + por_pagina]],
+        # A hora do item logo antes desta página: a tela encaixa ali o que o operador aprovou no navegador.
+        "anterior_em": achadas[inicio - 1]["feito_em"] if 0 < inicio <= len(achadas) else None,
         "ultima_rodada": ultima_rodada,
     }
